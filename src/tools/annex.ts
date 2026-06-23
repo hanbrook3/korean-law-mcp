@@ -138,6 +138,30 @@ export async function getAnnexes(
       )
     }
 
+    // 요청 법령 레벨 검증: "건축법 시행령" 요청에 형제 법령("건축법 시행규칙")의
+    // 별표가 잘못 매칭되는 것을 방지한다. 법제처 licbyl은 일부 법령(예: 건축법)에서
+    // 시행령 별표가 파일로 미등록된 경우 시행규칙 별표/서식만 반환하는데, 검증 없이
+    // 그대로 제시하면 findMatchingAnnex가 번호만 보고 엉뚱한 별표(시행규칙 별표1 삭제)를
+    // 요청한 법령(시행령)의 별표로 매칭한다.
+    if (lawType === "law") {
+      const levelCheck = validateRequestedLawLevel(annexList, normalizedLawName)
+      if (!levelCheck.ok) {
+        const siblings = levelCheck.siblingLaws.length > 0
+          ? levelCheck.siblingLaws.join(", ")
+          : "없음"
+        const firstSibling = levelCheck.siblingLaws[0] || normalizedLawName
+        return notFoundResponse(
+          `"${normalizedLawName}"의 별표/서식이 법제처 별표서식 파일 DB(licbyl)에 등록되어 있지 않습니다.`,
+          [
+            `licbyl 검색은 "${siblings}"의 별표/서식만 반환합니다 (관련법령명 기준).`,
+            `해당 별표/서식을 찾으려면: get_annexes({ lawName: "${firstSibling}" })`,
+            `참고: 「${normalizedLawName}」의 별표가 본문에 HTML로 내장된 경우(예: 용도별 건축물의 종류)에는 별표서식 파일 API로 조회되지 않습니다. 법령 본문 조회(get_law_text)로 확인하세요.`,
+          ]
+        )
+      }
+      annexList = levelCheck.list
+    }
+
     // 최신본 우선 정렬
     annexList.sort((a: AnnexItem, b: AnnexItem) =>
       (b.자치법규시행일자 || b.공포일자 || "").localeCompare(a.자치법규시행일자 || a.공포일자 || "")
@@ -311,6 +335,43 @@ function formatAnnexList(
 function extractParentLawName(lawName: string): string | null {
   const cleaned = lawName.replace(/\s*(시행규칙|시행령)$/, '')
   return cleaned !== lawName ? cleaned : null
+}
+
+/**
+ * 요청한 법령 레벨(시행령/시행규칙) 검증.
+ *
+ * 법제처 licbyl(별표서식 파일 DB)은 일부 법령에서 모법 패밀리의 별표서식을 반환한다.
+ * 특정 하위법령(예: 건축법 시행령)의 별표가 파일로 등록돼 있지 않으면, 형제 법령
+ * (건축법 시행규칙)의 별표/서식만 돌아온다. 이때 그 항목들을 요청한 법령(시행령)의
+ * 별표인 것처럼 제시하면 잘못된 별표가 매칭된다(건축법 시행령 별표1 → 시행규칙 별표1 삭제).
+ *
+ * - lawName이 시행령/시행규칙으로 특정 레벨을 지정한 경우: 관련법령명이 정확히 일치하는
+ *   항목으로 목록을 한정한다. 일치 항목이 없으면 형제 법령명을 반환(ok:false)해 호출부가
+ *   "해당 레벨에 파일 별표 없음"을 안내하도록 한다.
+ * - 모법(법률)만 지정한 경우(시행령/시행규칙 미포함): 기존 패밀리 목록 동작을 유지한다.
+ */
+export function validateRequestedLawLevel(
+  annexList: AnnexItem[],
+  normalizedLawName: string
+): { ok: true, list: AnnexItem[] } | { ok: false, siblingLaws: string[] } {
+  // 시행령/시행규칙처럼 특정 하위법령을 명시한 경우에만 엄격 검증
+  if (!/(시행령|시행규칙)\s*$/.test(normalizedLawName)) {
+    return { ok: true, list: annexList }
+  }
+
+  const cleanRelatedName = (a: AnnexItem): string =>
+    String(a.관련법령명 || "").replace(/<[^>]+>/g, "").trim()
+
+  const matched = annexList.filter((a) => cleanRelatedName(a) === normalizedLawName)
+  if (matched.length > 0) {
+    return { ok: true, list: matched }
+  }
+
+  // 일치 항목 없음 → 형제 법령명(중복 제거) 수집
+  const siblingLaws = Array.from(
+    new Set(annexList.map(cleanRelatedName).filter((n) => n.length > 0))
+  )
+  return { ok: false, siblingLaws }
 }
 
 function parseLawNameAndHint(lawName: string): { normalizedLawName: string, annexNo?: string } {
