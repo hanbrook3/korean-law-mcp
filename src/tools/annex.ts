@@ -9,6 +9,7 @@ import { parseAnnexFile } from "../lib/annex-file-parser.js"
 import { truncateResponse, MAX_RESPONSE_SIZE } from "../lib/schemas.js"
 import { formatToolError, notFoundResponse } from "../lib/errors.js"
 import { getLawSiteBaseUrl } from "../lib/law-url-config.js"
+import { getAnnexFromLawBody } from "./annex-body.js"
 
 /** 법제처 별표/서식 API 응답 개별 항목 */
 interface AnnexItem {
@@ -128,6 +129,10 @@ export async function getAnnexes(
     }
 
     if (annexList.length === 0) {
+      if (lawType === "law") {
+        const fb = await getAnnexFromLawBody(apiClient, normalizedLawName, annexSelector, input.knd)
+        if (fb) return fb
+      }
       return notFoundResponse(
         `"${normalizedLawName}"에 대한 별표/서식이 법제처 DB에 없습니다.`,
         [
@@ -146,6 +151,8 @@ export async function getAnnexes(
     if (lawType === "law") {
       const levelCheck = validateRequestedLawLevel(annexList, normalizedLawName)
       if (!levelCheck.ok) {
+        const fb = await getAnnexFromLawBody(apiClient, normalizedLawName, annexSelector, input.knd)
+        if (fb) return fb
         const siblings = levelCheck.siblingLaws.length > 0
           ? levelCheck.siblingLaws.join(", ")
           : "없음"
