@@ -8,6 +8,7 @@ import { qnaLegs } from "../building/qna-leg.js"
 import { ALL_TOPICS } from "../building/match.js"
 import { searchBuildingQna } from "../../tools/building-qna.js"
 import { listAll, toRecord } from "./harvest.js"
+import { renderQna } from "./render.js"
 import { queryWordsOf, searchQna } from "./search.js"
 import { citedArticles, staleNotes } from "./stale.js"
 import { parseQna, toDoc } from "./store.js"
@@ -98,10 +99,13 @@ describe("search_building_qna", () => {
 
 describe("법제처 자료 모으기", () => {
   const src = { target: "molitCgmExpc", name: "국토교통부 1차 해석" }
-  it("본문을 기록으로 바꾸고, 회답이 비면 던진다", () => {
-    const body = (회답: string) => JSON.stringify({ CgmExpcService: { 안건명: "발코니 &#8228; 확장", 해석일자: "20240301", 해석기관명: "국토교통부", 질의요지: "가능한지", 회답 } })
-    expect(toRecord(body("가능하다"), src, "7")).toMatchObject({ id: "molitCgmExpc-7", tier: "ministry", date: "2024-03-01", answer: "가능하다" })
-    expect(() => toRecord(body(""), src, "7")).toThrow("비어 있다")
+  it("본문을 기록으로 바꾸고, 회답 칸만 비면 알림을 붙이고, 둘 다 비면 던진다", () => {
+    const body = (회답: string, 질의요지 = "가능한지") => JSON.stringify({ CgmExpcService: { 안건명: "발코니 &#8228; 확장", 해석일자: "20240301", 해석기관명: "국토교통부", 질의요지, 회답, 관련법령: "건축법 제2조" } })
+    expect(toRecord(body("가능하다"), src, "7")).toMatchObject({ id: "molitCgmExpc-7", tier: "ministry", date: "2024-03-01", answer: "가능하다", laws: "건축법 제2조" })
+    const mixed = toRecord(body(""), src, "7")
+    expect(mixed.note).toContain("확인필요")
+    expect(renderQna(mixed)).toMatch(/원문에 따로 적혀 있지 않다[^]*관련법령: 건축법 제2조/)
+    expect(() => toRecord(body("", ""), src, "7")).toThrow("비어 있다")
     expect(() => toRecord("{}", src, "7")).toThrow("본문이 없는")
   })
   it("목록을 끝까지 넘기고, 중간 쪽이 비면 다 받은 것으로 치지 않는다", async () => {

@@ -20,6 +20,8 @@ export interface QnaRecord {
   question: string
   answer: string
   reason?: string
+  /** 원문의 관련법령 칸. 회신일이 없을 때 근거 조문을 찾는 단서다 */
+  laws?: string
   /** 책의 쪽 */
   page?: number
   /** 옮기면서 생긴 흠 */

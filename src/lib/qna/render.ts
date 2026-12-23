@@ -4,6 +4,7 @@ import { TIER_LABEL, type QnaRecord } from "./types.js"
 
 const Q_MAX = 700
 const A_MAX = 1_500
+const LAWS_MAX = 300
 
 /** 책의 줄바꿈은 낱말 가운데서도 끊긴다. 글자를 잃지 않게 그대로 둔다 */
 export function renderQna(r: QnaRecord, full = false): string {
@@ -15,8 +16,9 @@ export function renderQna(r: QnaRecord, full = false): string {
     `  회신: ${r.agency}${r.docNo ? ` ${r.docNo}` : ""} / ${r.date ? r.date.replace(/-/g, ".") : `회신일 확인필요(${r.published ?? "발간 시기 모름"})`}`,
     `  출처: ${r.source}${r.page ? ` PDF ${r.page}쪽` : ""}`,
     ...(r.question ? [`  질의: ${cut(r.question, Q_MAX)}`] : []),
-    r.answer.trim() ? `  회신내용: ${cut(r.answer, A_MAX)}` : "  회신내용: 글을 옮기지 못했다(확인필요)",
+    r.answer.trim() ? `  회신내용: ${cut(r.answer, A_MAX)}` : `  회신내용: ${r.tier === "collection" ? "글을 옮기지 못했다" : "원문에 따로 적혀 있지 않다"}(확인필요)`,
     ...(full && r.reason ? [`  이유: ${r.reason}`] : []),
+    ...(r.laws ? [`  원문에 적힌 관련법령: ${cut(r.laws, LAWS_MAX)}`] : []),
     ...(cited.length ? [`  회신 당시 적힌 조문: ${cited.join(", ")}`] : []),
     ...[...staleNotes(r).filter(n => n !== "회신일 확인필요"), ...(r.note ? [r.note] : [])].map(n => `  ⚠️ ${n}`),
   ].join("\n")

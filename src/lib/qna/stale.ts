@@ -15,7 +15,7 @@ export const dateKey = (r: QnaRecord): string => r.date || (/^\d{4}/.test(r.publ
 
 export function staleNotes(r: QnaRecord): string[] {
   const at = dateKey(r)
-  const text = `${r.title} ${r.question} ${r.answer}`
+  const text = `${r.title} ${r.question} ${r.answer} ${r.laws ?? ""}`
   const notes = CHANGES.filter(c => (!at || at < c.date) && c.re.test(text)).map(c => c.note)
   return r.date ? notes : ["회신일 확인필요", ...notes]
 }

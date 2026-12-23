@@ -51,7 +51,7 @@ const isoDate = (s: string | undefined): string => {
   return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : ""
 }
 
-/** 응답에 본문이 없으면 던진다. 빈 회신을 모아 두면 "답이 없는 질의"로 읽힌다 */
+/** 응답에 본문이 없으면 던진다. 회답 칸만 빈 것은 답이 질의 칸에 섞인 원문이라 알림을 붙여 싣는다 */
 export function toRecord(json: string, src: HarvestSource, id: string): QnaRecord {
   const service = JSON.parse(json)[isMoleg(src.target) ? "ExpcService" : "CgmExpcService"]
   if (!service) throw new Error("본문이 없는 응답이다")
@@ -62,7 +62,12 @@ export function toRecord(json: string, src: HarvestSource, id: string): QnaRecor
     agency: clean(f.해석기관명) || src.name.replace(" 1차 해석", ""), docNo: clean(f.안건번호), date: isoDate(f.해석일자 || f.회신일자),
     title: clean(f.안건명), question: clean(f.질의요지), answer: clean(f.회답), reason: clean(f.이유),
   }
-  if (!rec.answer && !rec.reason) throw new Error("회답이 비어 있다")
+  const laws = clean(f.관련법령)
+  if (laws) rec.laws = laws
+  if (!rec.answer && !rec.reason) {
+    if (!rec.question) throw new Error("질의와 회답이 모두 비어 있다")
+    rec.note = "원문의 회답 칸이 비어 있다. 답변이 질의 글에 함께 적혀 있을 수 있으니 확인필요"
+  }
   return rec
 }
 
