@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { LawApiClient } from "../lib/api-client.js"
+import { ALL_TOPICS } from "../lib/building/match.js"
+import { BUILDING_LAWS } from "../lib/building/types.js"
+import { lawCache } from "../lib/cache.js"
+import { reviewBuildingCode } from "./building-review.js"
+
+vi.mock("./annex.js", () => ({ getAnnexes: vi.fn(async () => ({ content: [{ type: "text", text: "별표 본문 0.7대" }] })) }))
+
+const names = Object.values(BUILDING_LAWS).map(([name]) => name)
+const lawRow = (name: string) => `<law><법령명한글>${name}</법령명한글><법령ID>${names.indexOf(name as never) + 1}</법령ID><법령일련번호>9${names.indexOf(name as never)}</법령일련번호><현행연혁코드>현행</현행연혁코드><시행일자>20261112</시행일자></law>`
+
+/** 쟁점 목록에 적힌 조문을 그대로 돌려주는 법령 본문 */
+function lawJson(lawId: string, retitle?: (jo: string, title: string) => string | null) {
+  const name = names[Number(lawId) - 1]
+  const refs = new Map<string, string>()
+  for (const t of ALL_TOPICS) for (const [key, jo, title] of t.articles) if (BUILDING_LAWS[key][0] === name) refs.set(jo, title)
+  const units = [...refs].flatMap(([jo, title]) => {
+    const m = jo.match(/제(\d+)조(?:의(\d+))?/)!
+    const shown = retitle ? retitle(jo, title) : title
+    return shown === null ? [] : [{ 조문여부: "조문", 조문번호: m[1], 조문가지번호: m[2] ?? "", 조문제목: shown, 조문내용: `${jo}(${shown}) 원문 그대로의 문장이다.` }]
+  })
+  return JSON.stringify({ 법령: { 기본정보: { 법령명_한글: name }, 조문: { 조문단위: units } } })
+}
+
+const ordinRow = (seq: string, name: string, org: string) => `<law><자치법규일련번호>${seq}</자치법규일련번호><자치법규명>${name}</자치법규명><지자체기관명>${org}</지자체기관명><시행일자>20261124</시행일자></law>`
+const ORDINANCES = [
+  ordinRow("1", "김포시 녹색건축 조례", "경기도 김포시"), ordinRow("2", "김포시 건축조례", "경기도 김포시"),
+  ordinRow("3", "김포시 주차장 조례", "경기도 김포시"), ordinRow("4", "김포시 도시계획 조례", "경기도 김포시"),
+  ordinRow("5", "고성군 건축 조례", "강원특별자치도 고성군"), ordinRow("6", "고성군 건축 조례", "경상남도 고성군"),
+  ordinRow("7", "서울특별시 강남구 주차장 설치 및 관리 조례", "서울특별시 강남구"), ordinRow("8", "서울특별시 주차장 설치 및 관리 조례", "서울특별시"),
+]
+
+function client(over: Partial<Record<string, unknown>> = {}) {
+  let calls = 0
+  const api: Record<string, unknown> = {
+    searchLaw: vi.fn(async (q: string) => `<LawSearch>${names.filter(n => n.includes(q)).map(lawRow).join("")}</LawSearch>`),
+    getLawText: vi.fn(async (p: { lawId?: string }) => lawJson(p.lawId!)),
+    searchOrdinance: vi.fn(async () => `<OrdinSearch><totalCnt>${ORDINANCES.length}</totalCnt><page>1</page>${ORDINANCES.join("")}</OrdinSearch>`),
+    getOrdinance: vi.fn(async (seq: string) => JSON.stringify({ LawService: {
+      조문: { 조: [{ 조제목: "목적", 조내용: "제1조(목적)" }, { 조제목: "일조 등의 확보를 위한 건축물의 높이제한", 조내용: `제33조(일조) 조례 ${seq} 원문` }, { 조제목: "부설주차장의 설치기준", 조내용: `제16조(부설주차장) 조례 ${seq} 원문` }] },
+      별표: { 별표단위: [{ 별표제목: "[별표 3] 부설주차장의 설치대상물 종류 및 설치기준" }] },
+    } })),
+    searchAdminRule: vi.fn(async () => "<AdmRulSearch></AdmRulSearch>"),
+    fetchApi: vi.fn(async () => "<Expc><totalCnt>0</totalCnt><page>1</page></Expc>"),
+    ...over,
+  }
+  for (const [k, fn] of Object.entries(api)) api[k] = (...a: unknown[]) => { calls++; return (fn as (...x: unknown[]) => unknown)(...a) }
+  return { api: api as unknown as LawApiClient, count: () => calls }
+}
+const run = async (api: LawApiClient, input: Parameters<typeof reviewBuildingCode>[1]) => (await reviewBuildingCode(api, input)).content[0].text as string
+
+// batch-articles 의 전용 캐시는 법령ID·판을 키로 쓴다. 본문을 바꾸는 시험은 기준일 없는 다른 법령을 쓴다
+beforeEach(() => lawCache.clear())
+
+describe("review_building_code", () => {
+  it("조례가 법령보다 먼저 나오고 원문과 시행일이 실린다", async () => {
+    const text = await run(client().api, { query: "정북일조", region: "경기도 김포시" })
+    const order = ["1. 지구단위계획 |", "2. 지자체 조례 |", "5. 시행령 |", "6. 법률 |", "7. 해석례"].map(s => text.indexOf(`▶ ${s}`))
+    expect(order.every(i => i > 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(text).toContain("김포시 건축조례 (경기도 김포시, 시행 2026.11.24")
+    expect(text).toContain("조례 2 원문")
+    expect(text).not.toContain("녹색건축 조례")
+    expect(text).toContain("원문 그대로의 문장이다")
+  })
+  it("0건과 실패를 나눠 적는다", async () => {
+    const zero = await run(client().api, { query: "정북일조", region: "경기도 김포시" })
+    expect(zero).toMatch(/법제처 법령해석례: ○ 검색 0건/)
+    const down = await run(client({ fetchApi: async () => { throw new Error("연결 끊김") } }).api, { query: "정북일조" })
+    expect(down).toMatch(/법제처 법령해석례: ❌ 조회 실패/)
+    expect(down).not.toContain("○ 검색 0건")
+  })
+  it("위치가 없으면 조례를 확인필요로 둔다", async () => {
+    expect(await run(client().api, { query: "정북일조" })).toMatch(/지자체 조례: ⚠️ 확인필요/)
+  })
+  it("이름이 같은 지자체는 고르지 않고 되묻는다", async () => {
+    const text = await run(client().api, { query: "정북일조", region: "고성군" })
+    expect(text).toContain("강원특별자치도 고성군, 경상남도 고성군")
+    expect(text).not.toContain("조례 5 원문")
+  })
+  it("자치구 주차장은 구와 시 조례를 함께 보고 별표를 연다", async () => {
+    const text = await run(client().api, { query: "부설주차장", region: "서울특별시 강남구" })
+    expect(text).toContain("조례 7 원문")
+    expect(text).toContain("조례 8 원문")
+    expect(text).toContain("별표 본문 0.7대")
+  })
+  it("조문이 옮겨지거나 없어지면 원문 확보로 적지 않는다", async () => {
+    vi.resetModules() // 법령 전문 캐시를 비운다
+    const fresh = (await import("./building-review.js")).reviewBuildingCode
+    const { api } = client({ getLawText: async (p: { lawId: string }) => lawJson(p.lawId, (jo, title) => jo === "제20조" ? null : jo === "제15조의2" ? "삭제" : title) })
+    const text = (await fresh(api, { query: "가설건축물" })).content[0].text as string
+    expect(text).toMatch(/건축법 제20조 \(시행 [^)]*\): ⚠️ 확인필요/)
+    expect(text).toMatch(/건축법 시행령 제15조의2 \(시행 [^)]*\): ⚠️ 확인필요/)
+    expect(text).toMatch(/건축법 시행령 제15조 \(시행 [^)]*\): ✅ 원문 확보/)
+  })
+  it("기준일을 주면 그날 시행 중이던 판을 연다", async () => {
+    const getLawText = vi.fn(async () => lawJson(String(names.indexOf("건축법") + 1)))
+    const searchOrdinance = vi.fn(async (_: unknown) => `<OrdinSearch><totalCnt>1</totalCnt><page>1</page>${ORDINANCES[1]}</OrdinSearch>`)
+    const fetchApi = async (p: { target: string; extraParams: Record<string, string> }) => {
+      if (p.target !== "eflaw") return "<Expc><totalCnt>0</totalCnt><page>1</page></Expc>"
+      const id = p.extraParams.LID
+      const row = (mst: string, ef: string) => `<law><법령명한글>${names[Number(id) - 1]}</법령명한글><법령ID>${id}</법령ID><법령일련번호>${mst}</법령일련번호><시행일자>${ef}</시행일자><공포일자>${ef}</공포일자><공포번호>1</공포번호><제개정구분명>일부개정</제개정구분명></law>`
+      return `<LawSearch><totalCnt>2</totalCnt>${row(`${id}01`, "20261112")}${row(`${id}02`, "20240101")}</LawSearch>`
+    }
+    const text = await run(client({ getLawText, fetchApi, searchOrdinance }).api, { query: "정북일조", region: "경기도 김포시", date: "20250601" })
+    expect(getLawText.mock.calls.map(c => (c as unknown[])[0])).toContainEqual(expect.objectContaining({ mst: "102", efYd: "20240101" }))
+    expect(searchOrdinance.mock.calls[0][0]).toMatchObject({ nw: "2", efYd: "19000101~20250601" })
+    expect(text).toContain("적용 기준일: 2025.06.01")
+  })
+  it("모르는 질문에는 쟁점 목록을 주고 조회하지 않는다", async () => {
+    const c = client()
+    const r = await reviewBuildingCode(c.api, { query: "상속세" })
+    expect(r.isError).toBe(true)
+    expect(c.count()).toBe(0)
+  })
+  it.each(ALL_TOPICS.map(t => [t.id]))("%s: 요청 한 건의 업스트림 한도(48) 안", async topic => {
+    const c = client()
+    await reviewBuildingCode(c.api, { query: "x", topic, region: "서울특별시 강남구" })
+    expect(c.count()).toBeLessThanOrEqual(36)
+  })
+})

@@ -14,6 +14,7 @@ import { RequestExecutionBudget, readExecutionLimits, type ExecutionLimits } fro
 import { truncateResponse } from "./lib/schemas.js"
 import { getRequestSignal, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./lib/session-state.js"
 import { discoverTools, DiscoverToolsSchema, executeTool, ExecuteToolSchema, setAllToolsRef } from "./tools/meta-tools.js"
+import { ReviewBuildingCodeSchema, reviewBuildingCode } from "./tools/building-review.js"
 import { V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
 import { searchDecisions, SearchDecisionsSchema, getDecisionText, GetDecisionTextSchema } from "./tools/unified-decisions.js"
 
@@ -196,6 +197,12 @@ export const allTools: McpTool[] = [
     description: "[자치법규] 조례 정비 레이더 — 조례가 인용한 근거 상위법령(법률/시행령/시행규칙)을 본문에서 추출하고, 각 상위법의 현행 시행일과 조례 시행일을 대조해 '상위법이 조례 시행 이후 개정됨 → 정비 검토 대상'을 자동 플래그. 조례 담당 공무원의 상위법 개정 추적·조례 정비 판단용. ordinSeq(또는 id)나 ordinanceName 중 하나 지정.",
     schema: OrdinanceRadarSchema,
     handler: ordinanceRadar
+  },
+  {
+    name: "review_building_code",
+    description: "[건축] 건축 설계·인허가 법규검토 자료를 쟁점별로 한 번에 수집. 지자체 조례 조문·별표, 시행규칙, 고시, 시행령, 법률 원문과 법제처 해석례·국토교통부 등 질의회신·판례·행정심판을 함께 조회하고 갈래마다 확보·확인필요·0건·실패를 표시. 쟁점: 건폐율·용적률, 면적 산정, 일조·인동간격, 대지 안의 공지, 도로·건축선, 조경, 공개공지, 주차, 전기차, 직통계단, 방화구획, 내화, 마감재료, 승강기, 에너지, 편의시설, 소방, 주택건설기준, 용도변경, 설계변경, 사용승인, 감리 등.",
+    schema: ReviewBuildingCodeSchema,
+    handler: reviewBuildingCode
   },
 
   // === 법령-자치법규 연계 ===
