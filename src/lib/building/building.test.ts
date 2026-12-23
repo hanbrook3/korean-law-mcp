@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import { ALL_TOPICS, matchTopics, TOPIC_IDS } from "./match.js"
-import { ambiguousRegion, orgMatches, regionLevels } from "./region.js"
+import { ambiguousRegion, orgMatches, regionLevels, regionPlan } from "./region.js"
+import { fixedCalls, readBudget } from "./budget.js"
+import { ANNEX_REF_RE } from "./annexes.js"
+import { tablesToText } from "./annex-table.js"
+import { kindMatches } from "./ordinance-kinds.js"
+import { pickArticles } from "./ordinances.js"
+import { nameKey } from "../law-search.js"
 import { pickRelevant, splitItems } from "./relevance.js"
 
 describe("쟁점 알아보기", () => {
@@ -16,7 +22,12 @@ describe("쟁점 알아보기", () => {
     ["대지 안의 공지 이격거리", "setback"],
     ["공개 공지 면적", "open_space"],
     ["특별피난계단 부속실", "egress_stairs"],
-    ["BF인증 대상", "accessibility"],
+    ["BF인증 대상", "bf_certification"],
+    ["장애인 화장실 유효폭", "accessibility"],
+    ["장애인전용주차구역 대수", "accessible_parking"],
+    ["주거약자용 주택 의무건설 비율", "accessible_housing"],
+    ["교통약자 이동편의시설", "mobility"],
+    ["장애인복지시설 설치기준", "welfare_facility"],
     ["용도지역이 둘 이상 걸치는 대지 건폐율", "zone_split"],
   ])("%s → %s", (query, id) => {
     expect(matchTopics(query)[0]?.id).toBe(id)
@@ -27,6 +38,8 @@ describe("쟁점 알아보기", () => {
     for (const t of ALL_TOPICS) {
       expect(t.articles.length, t.id).toBeGreaterThan(0)
       for (const [, jo] of t.articles) expect(jo).toMatch(/^제\d+조(?:의\d+)?$/)
+      for (const a of t.annexes ?? []) expect(a).toMatch(ANNEX_REF_RE)
+      for (const r of t.related ?? []) expect(TOPIC_IDS).toContain(r)
       if (t.ordinances) for (const o of t.ordinances) if (o.annex) expect(() => new RegExp(o.annex!)).not.toThrow()
     }
   })
@@ -101,4 +114,69 @@ describe("제목으로 관련성 가리기", () => {
   it("사용자가 준 검색어도 제목 대조에 쓴다", () => {
     expect(pickRelevant([item(1, "선룸 설치 가능 여부")], topic("area_calc"), "ministry", "선룸")).toHaveLength(1)
   })
+})
+
+describe("한 번에 조회하는 양", () => {
+  it.each(ALL_TOPICS.map(t => [t.id, t] as const))("%s: 본문 열기까지 합쳐 한도 48 안", (_, t) => {
+    expect(fixedCalls(t, false) + readBudget(t, false)).toBeLessThanOrEqual(46)
+    expect(fixedCalls(t, true) + readBudget(t, true)).toBeLessThanOrEqual(48)
+  })
+})
+
+describe("2026. 7. 1. 광주·전남 통합", () => {
+  it("현행은 통합 이름으로, 통합 전 기준일은 옛 이름으로 찾는다", () => {
+    expect(regionPlan("전남 강진군")).toEqual({ levels: [["전남광주통합특별시", "강진군"]], legacy: ["전라남도"] })
+    expect(regionPlan("광주시 광산구")).toEqual({ levels: [["전남광주통합특별시", "광산구"], ["전남광주통합특별시"]], legacy: ["광주광역시"] })
+    expect(regionPlan("광주광역시", "20250601")).toEqual({ levels: [["광주광역시"]], legacy: [] })
+    expect(regionPlan("경기도 광주시").legacy).toEqual([])
+  })
+  it("이름이 바뀌어도 같은 지자체로 알아본다", () => {
+    expect(orgMatches("전남광주통합특별시 광산구", ["광주광역시", "광산구"])).toBe(true)
+    expect(orgMatches("(구)광주광역시", ["광주광역시"])).toBe(true)
+    expect(orgMatches("전남광주통합특별시 광산구", ["전남광주통합특별시"])).toBe(false)
+  })
+})
+
+// 2026-12-23 법제처 자치법규 이름에서 옮겼다
+describe("조례 이름 가리기", () => {
+  it.each([
+    ["편의시설", "김포시 장애인 등의 편의시설 설치 사전점검에 관한 조례", true],
+    ["편의시설", "경기도 청각장애인 편의시설 설치 조례", false],
+    ["편의시설", "김포시 교통약자 이동편의시설의 사전ㆍ사후 점검에 관한 조례", false],
+    ["이동편의", "김포시 교통약자 이동편의시설의 사전ㆍ사후 점검에 관한 조례", true],
+    ["BF인증", "경기도 장애물 없는 생활환경 인증에 관한 조례", true],
+    ["장애인주차", "김포시 장애인전용주차구역 관리에 관한 조례", true],
+    ["건축", "김포시 녹색건축 조례", false],
+    ["주택", "서울특별시 주택 조례", true],
+  ] as const)("%s: %s", (kind, name, ok) => expect(kindMatches(kind, nameKey(name))).toBe(ok))
+})
+
+describe("조례 조문 고르기", () => {
+  const all = [
+    { title: "목적", text: "승강기 등을 정한다" }, { title: "건축위원회의 구성", text: "위원회" },
+    { title: "건축물의 설비", text: "승강기는 다음과 같이 설치한다" }, { title: "승강기의 완화", text: "완화한다" },
+  ]
+  it("제목이 없으면 본문에서 찾고, 제목에 든 것을 앞에 둔다", () => {
+    expect(pickArticles(all, { kind: "건축" }, ["승강기"])).toEqual({ how: "body", articles: [all[3], all[2]] })
+    expect(pickArticles(all, { kind: "건축" }, ["지하층"]).articles).toEqual([])
+  })
+  it("전용 조례는 절차 조문을 빼고 앞에서부터 싣는다", () => {
+    expect(pickArticles(all, { kind: "편의시설" }, []).articles).toEqual([all[2], all[3]])
+  })
+})
+
+describe("별표의 표 풀기", () => {
+  it("의무·권장 표는 대상마다 시설 이름을 붙인다", () => {
+    const heads = ["주출입구 접근로", "장애인전용주차구역", "승강기", "대변기", "욕실", "점자블록"]
+    const html = `앞글<table><tr><td rowspan="2">대상시설</td><td colspan="3">매개시설</td><td colspan="3">위생시설</td></tr><tr>${heads.map(h => `<td>${h}</td>`).join("")}</tr>
+      <tr><td>아파트</td><td>의무</td><td>의무</td><td>의무</td><td>권장</td><td>권장</td><td></td></tr></table>뒷글`
+    const text = tablesToText(html)
+    expect(text).toContain("아파트 → 의무: 매개시설 주출입구 접근로, 매개시설 장애인전용주차구역, 매개시설 승강기 / 권장: 위생시설 대변기, 위생시설 욕실")
+    expect(text).not.toMatch(/<t/)
+    expect(text).toMatch(/^앞글[\s\S]*뒷글$/)
+  })
+  it("합쳐진 짧은 칸은 걸친 줄마다 다시 적는다", () => {
+    expect(tablesToText('<table><tr><td rowspan="2">근생</td><td>1종</td></tr><tr><td>2종</td></tr></table>')).toContain("근생 | 1종\n근생 | 2종")
+  })
+  it("닫히지 않은 표는 그대로 둔다", () => expect(tablesToText("<table><tr>")).toBe("<table><tr>"))
 })

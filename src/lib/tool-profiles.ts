@@ -39,7 +39,7 @@ export const SERVER_INSTRUCTIONS = [
   "- 법령·조례·행정규칙 본문: search_law 로 lawId·mst 를 얻은 뒤 get_law_text. 시행예정본은 search_law 가 안내한 efYd 를 그대로 넣는다.",
   "- 여러 법령의 개정 여부를 한 번에 확인(준법 등록부 감시): execute_tool(tool_name=\"search_law_bulk\").",
   "- 개정안의 신구조문대비표(신·구조문대비표·신구대비표) 작성: legal_analysis(mode=\"amendment_table\") — 개정 후 조문만 넣으면 현행을 가져와 줄표·묶음·밑줄을 규칙대로 계산한다. 이미 공포된 개정의 대조표 조회는 execute_tool(tool_name=\"compare_old_new\").",
-  "- 건축 설계·인허가 기준(건폐율·일조·주차·피난·방화·설계변경 등): review_building_code 에 region(시·도부터)과 date(신청일)를 함께 준다.",
+  "- 건축 설계·인허가 기준(건폐율·일조·주차·피난·방화·장애인 편의시설·BF·설계변경 등): review_building_code 에 region(시·도부터)과 date(신청일)를 함께 준다.",
   "- 사건·처분 시점에 적용되던 법령과 경과조치: legal_analysis(mode=\"applicable_law\").",
   "- 단일 조회로 답이 되면 search_law·get_law_text 를 쓰고, 여러 API 를 엮는 복합 질문만 legal_research.",
   "- 법령명 없는 일상 질문을 legal_research 로 보낼 때는 쟁점을 법률용어로 바꾼 terms(2~4개)를 함께 준다 (\"회사가 갑자기 그만두래요\" → [\"부당해고\", \"해고 예고\"]). 기반 법령을 질문보다 그 말로 먼저 찾는다.",

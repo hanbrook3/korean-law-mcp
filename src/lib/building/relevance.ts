@@ -4,6 +4,7 @@
  */
 import { nameKey } from "../law-search.js"
 import { BUILDING_LAWS, type BuildingTopic } from "./types.js"
+import { mentions, topicWords } from "./words.js"
 
 export type ListKind = "interpretation" | "ministry" | "case"
 
@@ -23,12 +24,11 @@ function lawStems(topic: BuildingTopic): string[] {
 export function scoreItem(item: string, topic: BuildingTopic, kind: ListKind, keyword?: string): number {
   const raw = item.split("\n")[0].toLowerCase()
   const title = nameKey(raw)
-  const words = [...topic.words, ...(keyword ? [nameKey(keyword).toLowerCase()] : [])]
-  // 두 글자 말은 띄어쓰기를 지우고 찾으면 "캐노피가 설치되어"가 "가설"에 걸린다
-  const byWord = words.some(w => (w.length <= 2 ? raw : title).includes(w)) ? 2 : 0
+  const byWord = mentions(raw, topicWords(topic, keyword)) > 0 ? 2 : 0
   if (kind === "case") return MONEY_CASE_RE.test(item) || FAR_CASE_RE.test(raw) ? 0 : byWord + (BUILDING_CASE_RE.test(title) ? 1 : 0)
   const cited = lawStems(topic).some(law => title.includes(law))
   // 법제처 해석례 제목에는 물은 법령이 「」로 적힌다. 다른 법령만 적혔으면 이 쟁점의 해석이 아니다
+  if (topic.cases?.some(no => item.includes(no))) return 4
   if (kind === "interpretation" && /[「｢]/.test(item) && !cited) return 0
   if (kind === "ministry" && MONEY_CASE_RE.test(item)) return 0
   return byWord + (cited ? 1 : 0)
