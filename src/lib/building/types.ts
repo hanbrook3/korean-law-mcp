@@ -64,6 +64,8 @@ export interface AdminRuleRef {
   name: string
   /** 본문에서 찾을 말 */
   keyword: string
+  /** 기준이 고시 별표에 있을 때 별표 제목에 든 말(정규식) */
+  annex?: string
 }
 
 export type Ministry = "molit" | "nfa" | "mohw" | "me" | "motie"
@@ -89,6 +91,8 @@ export interface BuildingTopic {
   /** 판정에 필요한 사업 정보 */
   needs: readonly string[]
   cautions: readonly string[]
+  /** 해석례·판례 본문에 이 가운데 하나는 있어야 한다. words 에 "장애인"처럼 넓은 말이 있을 때 적는다 */
+  core?: readonly string[]
   /** 이 쟁점에서 자주 찾는 법제처 해석례 번호. 원문을 열어 보기 전에는 근거로 쓰지 않는다 */
   cases?: readonly string[]
 }

@@ -14,7 +14,7 @@ const BUILDING_CASE_RE = /건축|주택건설|사용승인|사용검사|용도�
 const MONEY_CASE_RE = /과세|납세|비과세|[가-힣]{2,}세(?:등|및|\s|[가-힣]{0,6}(?:부과|경정|환급|면제))|부담금|부과\s?대상|사건번호:\s*[가-힣]+-\d{4}-/
 
 /** 같은 "건축"이 들어도 기준 해석과 먼 사건: 사고 형사사건, 자격시험, 지방세 감면 */
-const FAR_CASE_RE = /치사|치상|자격시험|감면대상|고급오락장/
+const FAR_CASE_RE = /치사|치상|자격시험|감면대상|고급오락장|과태료|웹사이트|문서위조|정보통신|예금|특수교육|특별교통수단|개발부담금/
 
 /** 조문에 적힌 법령의 줄기 이름: "건축법 시행령" → "건축법" */
 function lawStems(topic: BuildingTopic): string[] {
@@ -26,6 +26,7 @@ export function scoreItem(item: string, topic: BuildingTopic, kind: ListKind, ke
   const title = nameKey(raw)
   const byWord = mentions(raw, topicWords(topic, keyword)) > 0 ? 2 : 0
   if (kind === "case") return MONEY_CASE_RE.test(item) || FAR_CASE_RE.test(raw) ? 0 : byWord + (BUILDING_CASE_RE.test(title) ? 1 : 0)
+  if (!keyword && FAR_CASE_RE.test(raw)) return 0
   const cited = lawStems(topic).some(law => title.includes(law))
   // 법제처 해석례 제목에는 물은 법령이 「」로 적힌다. 다른 법령만 적혔으면 이 쟁점의 해석이 아니다
   if (topic.cases?.some(no => item.includes(no))) return 4
@@ -42,10 +43,14 @@ export function splitItems(text: string): { total: number; items: string[] } {
   return { total, items }
 }
 
+const titleKey = (item: string): string => nameKey(item.split("\n")[0].replace(/^\[\d+\]/, ""))
+
 /** 관련 있어 보이는 항목을 점수 순으로. 같은 점수는 받은 순서를 지킨다 */
 export function pickRelevant(items: readonly string[], topic: BuildingTopic, kind: ListKind, keyword?: string): string[] {
   return items.map((item, i) => ({ item, i, score: scoreItem(item, topic, kind, keyword) }))
     .filter(x => x.score > 0)
+    // 같은 물음에 같은 답이 번호만 달리 두 번 실리는 일이 잦다
+    .filter((x, i, all) => all.findIndex(y => titleKey(y.item) === titleKey(x.item)) === i)
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .map(x => x.item)
 }

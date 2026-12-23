@@ -5,7 +5,8 @@ import { fixedCalls, readBudget } from "./budget.js"
 import { ANNEX_REF_RE } from "./annexes.js"
 import { tablesToText } from "./annex-table.js"
 import { kindMatches } from "./ordinance-kinds.js"
-import { pickArticles } from "./ordinances.js"
+import { citedAnnexes, pickArticles, splitBundle } from "./ordinances.js"
+import { focusExcerpt, tidy, useWords } from "./words.js"
 import { nameKey } from "../law-search.js"
 import { pickRelevant, splitItems } from "./relevance.js"
 
@@ -147,6 +148,8 @@ describe("조례 이름 가리기", () => {
     ["BF인증", "경기도 장애물 없는 생활환경 인증에 관한 조례", true],
     ["장애인주차", "김포시 장애인전용주차구역 관리에 관한 조례", true],
     ["건축", "김포시 녹색건축 조례", false],
+    ["유니버설디자인", "김포시 공공디자인 조례", true],
+    ["편의시설", "경기도 장애인 편의시설 설치 도민촉진단 지원 조례", false],
     ["주택", "서울특별시 주택 조례", true],
   ] as const)("%s: %s", (kind, name, ok) => expect(kindMatches(kind, nameKey(name))).toBe(ok))
 })
@@ -160,8 +163,8 @@ describe("조례 조문 고르기", () => {
     expect(pickArticles(all, { kind: "건축" }, ["승강기"])).toEqual({ how: "body", articles: [all[3], all[2]] })
     expect(pickArticles(all, { kind: "건축" }, ["지하층"]).articles).toEqual([])
   })
-  it("전용 조례는 절차 조문을 빼고 앞에서부터 싣는다", () => {
-    expect(pickArticles(all, { kind: "편의시설" }, []).articles).toEqual([all[2], all[3]])
+  it("전용 조례는 절차 조문을 빼고 설계 기준 조문을 앞세운다", () => {
+    expect(pickArticles(all, { kind: "편의시설" }, []).articles).toEqual([all[3], all[2]])
   })
 })
 
@@ -178,5 +181,42 @@ describe("별표의 표 풀기", () => {
   it("합쳐진 짧은 칸은 걸친 줄마다 다시 적는다", () => {
     expect(tablesToText('<table><tr><td rowspan="2">근생</td><td>1종</td></tr><tr><td>2종</td></tr></table>')).toContain("근생 | 1종\n근생 | 2종")
   })
+  it("한 표에 이어 붙은 여러 표는 각자의 머리글을 쓰고, 한 글자씩 끊은 말을 붙인다", () => {
+    const row = (name: string, marks: string[]) => `<tr><td>${name}</td>${marks.map(m => `<td>${m}</td>`).join("")}</tr>`
+    const text = tablesToText(`<table><tr><td colspan="7">3. 공공건물</td></tr>${row("대상", ["접근로", "주차", "문", "복도", "계단", "욕실"])}${row("공연장", ["의무", "의무", "", "", "", "의<br>무"])}
+      <tr><td colspan="7">4. 공동주택</td></tr>${row("대상", ["출입구", "승강기", "대변기", "세면대", "침실", "휴<br>게<br>실"])}${row("아파트", ["의무", "", "", "", "", "권장"])}</table>`)
+    expect(text).toContain("공연장 → 의무: 접근로, 주차, 욕실")
+    expect(text).toContain("아파트 → 의무: 출입구 / 권장: 휴게실")
+  })
   it("닫히지 않은 표는 그대로 둔다", () => expect(tablesToText("<table><tr>")).toBe("<table><tr>"))
+})
+
+describe("긴 별표에서 고르기", () => {
+  // 편의증진법 시행령 별표 2의 짜임: 공동주택은 맨 뒤쪽 제4호에 있다
+  const long = ["대상시설별 편의시설", "2. 공원", "편의시설 줄 ".repeat(400), "3. 공공건물 및 공중이용시설", ...Array.from({ length: 100 }, (_, i) => `편의시설 ${i} 근린생활시설의 승강기 기준`), "4. 공동주택 가. 일반 사항", "아파트는 승강기를 설치하여야 한다", "아파트 → 의무: 복도", "5. 삭제 <2006.1.19>", "6. 통신시설", "공중전화 편의시설 ".repeat(200)].join("\n")
+  it("물은 용도의 부분을 통째로 싣고, 빠진 부분의 이름을 밝힌다", () => {
+    const { text, omitted } = focusExcerpt(long, ["편의시설"], useWords("아파트 편의시설"), 1_000)
+    expect(text).toContain("4. 공동주택 가. 일반 사항\n아파트는 승강기를 설치하여야 한다\n아파트 → 의무: 복도")
+    expect(text.length).toBeLessThanOrEqual(1_100)
+    expect([text, ...omitted].join("\n")).toContain("6. 통신시설")
+    expect(omitted.join()).not.toContain("삭제")
+  })
+  it("용도마다 다른 부분을 고른다", () => {
+    expect(focusExcerpt(long, ["편의시설"], useWords("근생 편의시설"), 1_000).text).toContain("근린생활시설의 승강기")
+  })
+  it("남은 꾸밈 태그와 기호 코드를 지우고 개정 표기는 남긴다", () => {
+    expect(tidy("&lt;u&gt;폭&lt;/u&gt; 1.2&#8231;1.5 <개정 2026. 1. 1.>")).toBe("폭 1.2‧1.5 <개정 2026. 1. 1.>")
+  })
+})
+
+describe("조례 별표 찾기", () => {
+  it("조문이 따르라고 한 자기 별표만 센다", () => {
+    expect(citedAnnexes([{ title: "설치기준", text: "설치기준은 별표 2와 같다. 영 별표 1과 「주차장법 시행령」 별표 1을 따른다. 별표 3의2를 본다" }])).toEqual(["2", "3의2"])
+  })
+  it("파일 하나에 든 별표를 나눈다", () => {
+    const parts = splitBundle("조례 - 별표\n\n〔별표 1〕 〈개정 96.8.1〉\n요금표\n비고 별표 1을 본다\n〔별표2〕<개정 98.1.15>\n부설주차장설치의 대상시설물 종류 및 설치기준")
+    expect(parts.map(p => p.no)).toEqual(["1", "2"])
+    expect(parts[1].text).toContain("부설주차장설치의")
+    expect(parts[0].text).not.toContain("부설주차장설치의")
+  })
 })

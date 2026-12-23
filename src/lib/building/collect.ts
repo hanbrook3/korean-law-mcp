@@ -14,10 +14,12 @@ import { adminRuleLegs, decisionLegs } from "./references.js"
 import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
 import { statuteLegs } from "./statutes.js"
 import type { BuildingTopic, OrdinanceRef } from "./types.js"
-import { topicWords } from "./words.js"
+import { tidy, topicWords, useWords } from "./words.js"
 
 export interface ReviewInput {
   topic: BuildingTopic
+  /** 물음. 건축물 용도를 읽어 긴 별표에서 그 부분을 먼저 싣는다 */
+  query?: string
   region?: string
   /** YYYYMMDD */
   date?: string
@@ -29,6 +31,12 @@ export interface ReviewSection { heading: string; legs: Leg[] }
 
 const DEFAULT_ORDINANCES: readonly OrdinanceRef[] = [{ kind: "건축" }]
 export const ordinancesOf = (topic: BuildingTopic): readonly OrdinanceRef[] => topic.ordinances ?? DEFAULT_ORDINANCES
+
+/** 용도를 적지 않았으면 공동주택으로 보고 고른다. 빠진 부분은 갈래에 이름이 적힌다 */
+const usesOf = (input: ReviewInput): string[] => {
+  const uses = useWords(input.query ?? "")
+  return uses.length > 0 ? uses : ["공동주택", "아파트"]
+}
 
 const fixed = (leg: Leg): Source => ({ title: leg.title, work: async () => [leg] })
 
@@ -65,7 +73,7 @@ function ordinanceSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPl
 function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan): Array<{ heading: string; sources: Source[] }> {
   const { topic, keyword } = input
   const words = topicWords(topic, keyword)
-  const statutes = [...statuteLegs(ctx, topic.articles), ...lawAnnexLegs(ctx, topic, words)]
+  const statutes = [...statuteLegs(ctx, topic.articles), ...lawAnnexLegs(ctx, topic, words, usesOf(input))]
   const tier = (name: string) => statutes.filter(s => s.tier === name)
   return [
     { heading: "1. 지구단위계획", sources: [fixed(districtPlanLeg(input.region))] },
@@ -88,6 +96,6 @@ export async function collectReview(api: LawApiClient, input: ReviewInput, deadl
     legs: (await Promise.all(s.sources.map(async src => {
       const r = await raceDeadline(deadline, src.work())
       return r.ok ? r.value : [{ title: src.title, status: "failed" as const, text: "시간 한도 안에 받지 못했다" }]
-    }))).flat(),
+    }))).flat().map(leg => ({ ...leg, text: tidy(leg.text) })),
   })))
 }

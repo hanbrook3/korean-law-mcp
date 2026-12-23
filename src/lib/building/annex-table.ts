@@ -11,6 +11,12 @@ interface Cell { text: string }
 const span = (attrs: string, name: string, max: number): number =>
   Math.min(max, Math.max(1, Number(attrs.match(new RegExp(`${name}\\s*=\\s*["']?(\\d+)`, "i"))?.[1] ?? 1)))
 
+/** 좁은 칸에 한 글자씩 끊어 적은 말("임<br>산<br>부", "의<br>무")은 붙인다 */
+function cellText(inner: string): string {
+  const parts = cleanHtml(inner.replace(/<br\s*\/?>/gi, "\n")).split(/\s+/).filter(Boolean)
+  return parts.length > 1 && parts.every(p => p.length === 1) ? parts.join("") : parts.join(" ")
+}
+
 function gridOf(table: string): Cell[][] {
   const grid: Cell[][] = []
   table.split(/<tr\b[^>]*>/i).slice(1).forEach((row, r) => {
@@ -18,7 +24,7 @@ function gridOf(table: string): Cell[][] {
     let c = 0
     for (const [, attrs, inner] of row.matchAll(/<t[dh]\b([^>]*)>([\s\S]*?)<\/t[dh]>/gi)) {
       while (grid[r][c]) c++
-      const cell = { text: cleanHtml(inner.replace(/<br\s*\/?>/gi, " ")).replace(/\s+/g, " ").trim() }
+      const cell = { text: cellText(inner) }
       const cols = span(attrs, "colspan", 100)
       const rows = span(attrs, "rowspan", 500)
       for (let i = r; i < r + rows; i++) {
@@ -48,10 +54,16 @@ function matrixLine(row: readonly Cell[], heads: readonly Cell[][]): string {
 
 function tableText(table: string): string {
   const grid = gridOf(table)
-  const first = grid.findIndex(isMatrixRow)
-  const heads = first > 0 ? grid.slice(0, first).filter(row => new Set(row).size > 1) : []
+  /** 바로 위 머리글 줄들. 표 하나에 여러 표가 이어 붙어 오므로 한 칸짜리 줄(소제목)에서 끊는다 */
+  const headsAbove = (r: number): Cell[][] => {
+    let from = r
+    while (from > 0 && new Set(grid[from - 1]).size > 1 && !isMatrixRow(grid[from - 1])) from--
+    return grid.slice(from, r)
+  }
+  let heads: Cell[][] = []
   const shown = new Set<Cell>()
-  return grid.map(row => {
+  return grid.map((row, r) => {
+    if (isMatrixRow(row) && !(r > 0 && isMatrixRow(grid[r - 1]))) heads = headsAbove(r)
     if (isMatrixRow(row)) return matrixLine(row, heads)
     const cells = [...new Set(row)].filter(c => c.text && !(shown.has(c) && c.text.length > REPEAT_MAX))
     cells.forEach(c => shown.add(c))

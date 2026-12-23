@@ -37,7 +37,7 @@ export async function reviewBuildingCode(apiClient: LawApiClient, input: z.infer
 
   const related = ALL_TOPICS.filter(t => topic.related?.includes(t.id))
   const others = [...new Set([...matched.slice(1, 4), ...related])]
-  const review = { topic, region: input.region, date: input.date, keyword: input.keyword, apiKey: input.apiKey }
+  const review = { topic, query: input.query, region: input.region, date: input.date, keyword: input.keyword, apiKey: input.apiKey }
   const header = renderHeader(input.query, review, others)
   return withChainDeadline([header], async deadline => {
     const sections = await collectReview(apiClient, review, deadline)

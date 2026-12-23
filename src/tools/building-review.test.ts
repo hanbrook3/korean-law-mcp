@@ -132,6 +132,29 @@ describe("review_building_code", () => {
     expect(text).toContain("경기도 김포시 BF인증 조례: ○ 해당 조례·조문 없음")
     expect(text).toMatch(/\] 경기도 BF인증 조례: ○/)
   })
+  it("목록이 시행 전 개정본만 주면 오늘 시행 중인 판을 읽는다", async () => {
+    const row = (seq: string, ef: string) => ordinRow(seq, "김포시 건축조례", "경기도 김포시").replace("20261124", ef)
+    const searchOrdinance = async (p: { nw?: string }) => `<OrdinSearch><totalCnt>1</totalCnt><page>1</page>${p.nw ? row("70", "20240101") : row("71", "29990101")}</OrdinSearch>`
+    const text = await run(client({ searchOrdinance }).api, { query: "정북일조", region: "경기도 김포시" })
+    expect(text).toContain("조례 70 원문")
+    expect(text).not.toContain("조례 71 원문")
+    expect(text).toMatch(/시행 예정 개정: ⚠️/)
+  })
+  it("별표가 한 파일에 묶인 조례에서도 주차 기준을 꺼낸다", async () => {
+    const { getAnnexes } = await import("./annex.js")
+    vi.mocked(getAnnexes).mockImplementation(async (_, a) => ({ content: [{ type: "text", text: a.bylSeq === "000100" ? "조례 - 별표\n〔별표 1〕\n요금표\n〔별표2〕\n부설주차장설치의 대상시설물 종류 및 설치기준\n134㎡당 1대" : "다른 별표" }] }))
+    const getOrdinance = async () => JSON.stringify({ LawService: { 조문: { 조: { 조제목: "부설주차장의 설치기준", 조내용: "설치기준은 별표 2와 같다" } }, 별표: { 별표단위: { 별표제목: "별표" } } } })
+    const text = await run(client({ getOrdinance }).api, { query: "부설주차장", region: "경기도 김포시" })
+    expect(text).toContain("134㎡당 1대")
+    expect(text).not.toContain("요금표")
+  })
+  it("첨부파일뿐인 고시는 원문 확보로 적지 않는다", async () => {
+    const c = client({
+      searchAdminRule: async () => "<AdmRulSearch><admrul><행정규칙일련번호>99001</행정규칙일련번호><행정규칙명>보도 설치 및 관리 지침</행정규칙명></admrul></AdmRulSearch>",
+      getAdminRule: async () => "<AdmRulService><행정규칙명>보도 설치 및 관리 지침</행정규칙명><첨부파일링크>/x</첨부파일링크><첨부파일명>지침.pdf</첨부파일명></AdmRulService>",
+    })
+    expect(await run(c.api, { query: "교통약자 이동편의시설" })).toMatch(/보도 설치 및 관리 지침: ⚠️ 확인필요/)
+  })
   it("함께 볼 쟁점을 알려 준다", async () => {
     expect(await run(client().api, { query: "부설주차장" })).toContain('topic="accessible_parking"')
   })

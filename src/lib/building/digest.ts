@@ -29,6 +29,8 @@ export function digest(head: string, r: LooseToolResponse, kind: ListKind, words
   const sections = sectionsOf(raw)
   const core = CORE[kind].filter(name => sections.get(name))
   const coreText = core.map(name => sections.get(name)!).join("\n")
+  // 각하는 본안을 판단하지 않은 것이라 기준의 근거가 되지 않는다
+  if (kind === "case" && /각하/.test(sections.get("주문") ?? "") && !/취소|기각|인용/.test(sections.get("주문") ?? "")) return { kind: "unrelated" }
   const long = LONG.map(name => sections.get(name) ?? "").join("\n")
   // 판결 이유에 한 번 스친 말로는 그 쟁점을 다뤘다고 보지 않는다
   if (kind === "case" && mentions(coreText, words) === 0 && mentions(long, words) < 3) return { kind: "unrelated" }

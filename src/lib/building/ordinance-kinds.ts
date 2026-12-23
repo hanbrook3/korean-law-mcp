@@ -13,6 +13,8 @@ export interface KindSpec {
   dedicated?: boolean
   /** 시·도 조례도 함께 본다 */
   upper?: boolean
+  /** 이름이 넓은 통합 조례. 전용 조례가 없을 때만 열고, 본문에서 쟁점의 말로 조문을 찾는다 */
+  broad?: RegExp
 }
 
 export const KIND: Record<OrdinanceKind, KindSpec> = {
@@ -25,16 +27,19 @@ export const KIND: Record<OrdinanceKind, KindSpec> = {
   주택: { word: "주택", name: /(?:시|도|군|구)주택(?:건설(?:기준등에관한)?)?조례$/, upper: true },
   녹색건축: { word: "녹색건축", name: /녹색건축.*조례$/, dedicated: true, upper: true },
   친환경차: { word: "환경친화적", name: /환경친화적자동차.*조례$/, dedicated: true, upper: true },
-  편의시설: { word: "편의시설", name: /편의시설.*조례$/, not: /청각|언어장애|수화|수어|학교시설|이동편의시설|관광/, dedicated: true, upper: true },
+  편의시설: { word: "편의시설", name: /편의시설.*조례$/, not: /청각|언어장애|수화|수어|학교시설|이동편의시설|관광|촉진단/, dedicated: true, upper: true },
   BF인증: { word: "장애물 없는", name: /장애물없는.*조례$/, dedicated: true, upper: true },
   장애인주차: { word: "전용주차구역", name: /장애인전용주차구역.*조례$/, dedicated: true, upper: true },
   이동편의: { word: "교통약자", name: /이동편의시설.*조례$/, dedicated: true, upper: true },
   주거약자: { word: "주거약자", name: /주거약자.*조례$/, dedicated: true, upper: true },
-  유니버설디자인: { word: "디자인", name: /(?:유니버설|범용|모두를위한).*디자인.*조례$/, dedicated: true, upper: true },
+  유니버설디자인: { word: "디자인", name: /(?:유니버설|범용|모두를위한|공공).*디자인.*조례$/, broad: /공공디자인/, dedicated: true, upper: true },
 }
 
 /** 한 쟁점만 다루는 조례에서 설계 기준이 아닌 조문 */
-export const SIDE_ARTICLE_RE = /^(?:목적|정의|다른조례|책무|시장의책무|시행규칙)|위원|교육|홍보|비용|위탁|포상|표창|협력|보조금|수당/
+export const SIDE_ARTICLE_RE = /^(?:목적|정의|다른조례|책무|시장의책무|시행규칙)|위원|교육|홍보|비용|위탁|포상|표창|협력|협조|보조금|수당|실비|예산|재정|지원센터|센터의|촉진단|모집|채용|자문|시범사업|공모전|세미나|비밀|사무의/
+
+/** 설계에 바로 쓰는 조문. 전용 조례에서 앞세운다 */
+export const CORE_ARTICLE_RE = /대상|기준|설치|점검|시기|적용|완화|범위|인증|구역|비율|구조/
 
 export const kindMatches = (kind: OrdinanceKind, key: string): boolean =>
   KIND[kind].name.test(key) && !KIND[kind].not?.test(key) && !/교육청|교육감/.test(key)
