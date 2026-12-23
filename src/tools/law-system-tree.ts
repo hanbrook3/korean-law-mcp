@@ -2,12 +2,15 @@ import { z } from "zod";
 import type { LawApiClient } from "../lib/api-client.js";
 import { truncateResponse, formatDateDot } from "../lib/schemas.js";
 import { formatToolError } from "../lib/errors.js";
+import { collectLawHierarchy, renderLawHierarchy } from "../lib/law-system-hierarchy.js";
+import { collectTreeOrdinances, renderTreeOrdinances } from "../lib/ordinance-tree.js";
 
 // Law system tree tool - Get hierarchical structure of laws
 export const getLawSystemTreeSchema = z.object({
   lawId: z.string().optional().describe("법령ID (search_law에서 획득)"),
   mst: z.string().optional().describe("법령일련번호 (MST)"),
   lawName: z.string().optional().describe("법령명"),
+  region: z.string().optional().describe("지자체 이름 (예: '광진구', '서울특별시 광진구', '수원시'). 주면 이 법령 체계에 연결된 그 지자체 조례·규칙을 자치법규일련번호와 함께 낸다"),
   apiKey: z.string().optional().describe("법제처 Open API 인증키(OC). 사용자가 제공한 경우 전달"),
 });
 
@@ -27,23 +30,31 @@ export async function getLawSystemTree(
     if (args.mst) extraParams.MST = String(args.mst);
     if (args.lawName) extraParams.LM = String(args.lawName);
 
-    // XML로 요청 (JSON에서는 행정규칙 노드가 누락되므로)
-    const xmlText = await apiClient.fetchApi({
+    // 두 응답은 서로의 결과를 쓰지 않는다 — XML은 최상위 행정규칙 블록만, JSON은
+    // 상하위법/관련법령 그래프만 공급한다. lsStmd는 왕복이 계열 최저속(각 ~5.6초)이라
+    // 직렬로 두면 그대로 더해져 히트가 11초를 넘었다. 동시에 띄워 벽시계를 왕복 한 번으로 줄인다.
+    //
+    // XML 호출을 없앨 수 있는지 실호출로 검증했다(#128, 2026-08-17, 4개 법령).
+    // JSON에도 행정규칙 노드가 있고 XML 항목을 전부 포함하지만(XML에만 있는 항목 0/4건),
+    // **두 집합은 같지 않다**: JSON 쪽은 형제 법령마다 매달린 것을 합친 더 넓은 집합이고
+    // (관세법 XML 22건 vs JSON 고유 97건), XML의 22건은 JSON에서 관세법(9)·시행령(10)·
+    // 시행규칙(22)에 흩어져 나타나 **어떤 소유 법령으로도 XML 집합을 재현할 수 없다.**
+    // 즉 XML 블록은 별도 큐레이션이라 치환하면 목록 내용이 바뀐다 — 호출 1회 절감보다
+    // 표시 집합이 조용히 넓어지는 쪽이 위험하므로 두 호출을 유지한다.
+    // allSettled인 이유: 한쪽이 먼저 거절될 때 다른 쪽 거절이 미처리로 남지 않게 한다.
+    // 둘 중 하나라도 실패하면 기존과 동일하게 도구 전체를 실패시킨다 — 행정규칙 목록이
+    // 조용히 빠진 체계도를 성공처럼 돌려주지 않는다.
+    const request = (type: "XML" | "JSON") => apiClient.fetchApi({
       endpoint: "lawService.do",
       target: "lsStmd",
-      type: "XML",
+      type,
       extraParams,
       apiKey: args.apiKey,
     });
-
-    // JSON 파싱도 시도 (상하위법/관련법령 구조는 JSON이 편리)
-    const jsonText = await apiClient.fetchApi({
-      endpoint: "lawService.do",
-      target: "lsStmd",
-      type: "JSON",
-      extraParams,
-      apiKey: args.apiKey,
-    });
+    const settled = await Promise.allSettled([request("XML"), request("JSON")]);
+    const failure = settled.find((r) => r.status === "rejected");
+    if (failure) throw failure.reason;
+    const [xmlText, jsonText] = settled.map((r) => (r as PromiseFulfilledResult<string>).value);
 
     let data: any;
     try {
@@ -81,37 +92,19 @@ export async function getLawSystemTree(
 
     const hierarchy = tree.상하위법 || {};
 
-    // 법률 section
-    if (hierarchy.법률) {
-      const lawSection = hierarchy.법률;
-
-      // 시행령
-      if (lawSection.시행령) {
-        const decrees = Array.isArray(lawSection.시행령) ? lawSection.시행령 : [lawSection.시행령];
-        output += `시행령 (${decrees.length}건):\n`;
-        for (const decree of decrees.slice(0, 10)) {
-          const info = decree.기본정보 || decree;
-          output += `  ├─ ${info.법령명} (${info.법종구분?.content || ""})\n`;
-        }
-        if (decrees.length > 10) {
-          output += `  └─ ... 외 ${decrees.length - 10}건\n`;
-        }
-        output += `\n`;
+    // 하위 규칙은 법률 직속과 시행령 하위 양쪽에 있다. 기준 법령이 하위법이어도 부모 법률을 유지한다.
+    const sections = collectLawHierarchy(hierarchy);
+    for (const kind of ["법률", "시행령", "시행규칙"] as const) {
+      const entries = sections[kind];
+      if (!entries.length) continue;
+      output += `${kind} (${entries.length}건):\n`;
+      for (const entry of entries.slice(0, 10)) {
+        const info = entry.기본정보;
+        const type = typeof info?.법종구분 === "string" ? info.법종구분 : info?.법종구분?.content;
+        output += `  ├─ ${info?.법령명 || kind} (${type || ""})\n`;
       }
-
-      // 시행규칙
-      if (lawSection.시행규칙) {
-        const rules = Array.isArray(lawSection.시행규칙) ? lawSection.시행규칙 : [lawSection.시행규칙];
-        output += `시행규칙 (${rules.length}건):\n`;
-        for (const rule of rules.slice(0, 10)) {
-          const info = rule.기본정보 || rule;
-          output += `  ├─ ${info.법령명} (${info.법종구분?.content || ""})\n`;
-        }
-        if (rules.length > 10) {
-          output += `  └─ ... 외 ${rules.length - 10}건\n`;
-        }
-        output += `\n`;
-      }
+      if (entries.length > 10) output += `  └─ ... 외 ${entries.length - 10}건\n`;
+      output += `\n`;
     }
 
     // Related laws (관련법령)
@@ -144,9 +137,13 @@ export async function getLawSystemTree(
       output += `\n`;
     }
 
+    // 자치법규: 단계별 건수·제목별 건수, region 이면 그 지자체 것
+    const ordinanceSection = renderTreeOrdinances(collectTreeOrdinances(hierarchy), args.region);
+    if (ordinanceSection) output += `${ordinanceSection}\n`;
+
     // Tree visualization
     output += `체계도 시각화:\n\n`;
-    output += buildTreeVisualization(tree, lawName, lawType);
+    output += renderLawHierarchy(hierarchy, lawName, lawType);
 
     return {
       content: [{
@@ -160,39 +157,6 @@ export async function getLawSystemTree(
 }
 
 // formatDate → schemas.ts의 formatDateDot 사용
-
-// Helper function to build tree visualization
-function buildTreeVisualization(tree: any, lawName: string, lawType: string): string {
-  const hierarchy = tree.상하위법 || {};
-  let viz = "";
-
-  // Current law (법률)
-  viz += "  ┌─────────────────────┐\n";
-  viz += `  │ ${truncate(lawName, 18)} │ (${lawType})\n`;
-  viz += "  └──────────┬──────────┘\n";
-
-  // 시행령
-  if (hierarchy.법률?.시행령) {
-    const decrees = Array.isArray(hierarchy.법률.시행령) ? hierarchy.법률.시행령 : [hierarchy.법률.시행령];
-    viz += "             │\n";
-    viz += "  ┌──────────┴──────────┐\n";
-    const firstDecree = decrees[0]?.기본정보 || decrees[0];
-    viz += `  │ ${truncate(firstDecree?.법령명 || "시행령", 18)} │ (시행령)\n`;
-    viz += "  └──────────┬──────────┘\n";
-
-    // 시행규칙
-    if (hierarchy.법률?.시행규칙) {
-      viz += "             │\n";
-      viz += "  ┌──────────┴──────────┐\n";
-      const rules = Array.isArray(hierarchy.법률.시행규칙) ? hierarchy.법률.시행규칙 : [hierarchy.법률.시행규칙];
-      const firstRule = rules[0]?.기본정보 || rules[0];
-      viz += `  │ ${truncate(firstRule?.법령명 || "시행규칙", 18)} │ (시행규칙)\n`;
-      viz += "  └─────────────────────┘\n";
-    }
-  }
-
-  return viz;
-}
 
 interface AdminRuleInfo {
   name: string
@@ -230,10 +194,4 @@ function parseAdminRulesFromXml(xml: string): AdminRuleInfo[] {
   }
 
   return rules
-}
-
-function truncate(str: string, maxLen: number): string {
-  if (!str) return "".padEnd(maxLen);
-  if (str.length <= maxLen) return str.padEnd(maxLen);
-  return str.substring(0, maxLen - 2) + "..";
 }

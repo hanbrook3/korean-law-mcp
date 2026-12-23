@@ -1,8 +1,11 @@
 import { z } from "zod";
 import type { LawApiClient } from "../lib/api-client.js";
-import { parseConstitutionalXML } from "../lib/xml-parser.js";
+import { detcDate, parseConstitutionalXML } from "../lib/xml-parser.js";
 import { truncateResponse } from "../lib/schemas.js";
 import { formatToolError, noResultHint } from "../lib/errors.js";
+import { fieldHasExactCase } from "../lib/case-citation.js";
+import { DETC_SOURCE, incompleteScanNote, scanConstitutionalCase, unconfirmedCaseResponse } from "../lib/case-number-scan.js";
+import { decisionFields } from "../lib/decision-fields.js";
 import {
   compactBody,
   densifyLawRefs,
@@ -32,9 +35,12 @@ export async function searchConstitutionalDecisions(
       display: (args.display || 20).toString(),
       page: (args.page || 1).toString(),
     };
+    const caseNo = args.caseNumber?.replace(/\s+/g, "");
     if (args.query) extraParams.query = args.query;
-    if (args.caseNumber) extraParams.nb = args.caseNumber;
-    if (args.sort) extraParams.sort = args.sort;
+    if (caseNo) extraParams.nb = caseNo;
+    // nb= 결과는 기본이 사건명순이라 정확 일치가 수백 번째로 밀린다. 사건번호순이 기본이다 (#229)
+    const sort = args.sort || (caseNo ? "nasc" : undefined);
+    if (sort) extraParams.sort = sort;
 
     const xmlText = await apiClient.fetchApi({
       endpoint: "lawSearch.do",
@@ -50,10 +56,14 @@ export async function searchConstitutionalDecisions(
     const decisions = result.items;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || args.caseNumber || "", "헌법재판소 결정")
+      return noResultHint(args.query || args.caseNumber || "", "헌법재판소 결정", result.emptyConfirmed && (args.page || 1) === 1)
     }
 
-    let output = `헌재결정례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;
+    // 사건번호(nb=)는 정확 일치가 아니라 totalCnt 는 정확 일치 건수가 아니라 후보 수다 (#226).
+    // 판례와 달리 전방 일치도 아니다(97헌바26 → 2011헌바269·2019헌바26) (#229)
+    let output = caseNo
+      ? `헌재결정례 검색 결과 ('${caseNo}' 사건번호 검색 후보 ${totalCount}건, ${currentPage}페이지. 비슷한 번호가 섞여 오니 각 사건번호를 확인하세요):\n\n`
+      : `헌재결정례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;
 
     for (const decision of decisions) {
       output += `[${decision.헌재결정례일련번호}] ${decision.사건명}\n`;
@@ -65,7 +75,21 @@ export async function searchConstitutionalDecisions(
       output += `\n`;
     }
 
-    // 후속 도구 안내 제거 (LLM이 이미 도구 목록을 알고 있음)
+    // 응답 쪽 번호가 요청과 다르면(2쪽을 물었는데 1쪽이 다시 옴) 이 목록이 어느 쪽 후보인지 몰라
+    // 본 건수도, 다음 쪽도, 후보에 없다는 판단도 낼 수 없다 (#241)
+    const requestedPage = Number(extraParams.page);
+    if (caseNo && currentPage !== requestedPage) {
+      output += `⚠ ${requestedPage}페이지를 요청했는데 법제처 응답은 ${currentPage}페이지입니다. 어느 쪽 후보인지 알 수 없어 정확히 같은 사건번호 '${caseNo}'이 있는지 판단하지 않았습니다. 잠시 뒤 같은 조건에 page=${requestedPage} 로 다시 조회하세요. 부존재로 단정하지 마세요.\n`;
+    } else if (caseNo && !decisions.some(d => fieldHasExactCase(d.사건번호 || "", caseNo))) {
+      // 정확 일치가 이 쪽에 없으면 후보 목록만 보고 부존재로 읽지 않게 한다 (#229)
+      const display = Number(extraParams.display);
+      const seen = (currentPage - 1) * display + decisions.length;
+      if (seen < totalCount && decisions.length > 0) {
+        output += `⚠ 정확히 같은 사건번호 '${caseNo}'은 이 쪽에 없습니다. 후보 ${totalCount}건 중 ${seen}번째까지 봤습니다. 같은 조건에 page=${currentPage + 1} 로 이어 보세요. 부존재로 단정하지 마세요.\n`;
+      } else if (currentPage === 1) {
+        output += `⚠ 정확히 같은 사건번호 '${caseNo}'은 후보 ${totalCount}건에 없습니다.\n`;
+      }
+    }
 
     return {
       content: [{
@@ -114,13 +138,13 @@ export async function getConstitutionalDecisionText(
       throw new Error("헌재결정례를 찾을 수 없거나 응답 형식이 올바르지 않습니다.");
     }
 
-    const decision = data.DetcService || data.헌재결정례;
+    const decision = decisionFields(data.DetcService || data.헌재결정례);
 
     let output = `=== ${decision.사건명 || "헌재결정례"} ===\n\n`;
 
     output += `기본 정보:\n`;
     output += `  사건번호: ${decision.사건번호 || "N/A"}\n`;
-    output += `  종국일자: ${decision.종국일자 || decision.선고일자 || "N/A"}\n`;
+    output += `  종국일자: ${detcDate(decision.종국일자 || "") || detcDate(decision.선고일자 || "") || "N/A"}\n`;
     if (decision.청구인) output += `  청구인: ${decision.청구인}\n`;
     if (decision.피청구인) output += `  피청구인: ${decision.피청구인}\n`;
     output += `\n`;
@@ -159,4 +183,30 @@ export async function getConstitutionalDecisionText(
   } catch (error) {
     return formatToolError(error, "get_constitutional_decision_text");
   }
+}
+
+/**
+ * 사건번호로 헌재 결정 본문 (#229). get_precedent_text(caseNumber)가 헌재 사건번호를 받으면 여기로 온다.
+ * 헌재 결정은 판례(prec)에 없어 그쪽에서는 실존 결정도 늘 [NOT_FOUND]였다.
+ */
+export async function getConstitutionalDecisionByCaseNumber(
+  apiClient: LawApiClient,
+  caseNo: string,
+  args: { full?: boolean; apiKey?: string }
+): Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }> {
+  const scan = await scanConstitutionalCase(apiClient, caseNo, i => fieldHasExactCase(i.사건번호 || "", caseNo), args.apiKey);
+  const id = scan.hits[0]?.헌재결정례일련번호;
+  if (!id) {
+    const gap = incompleteScanNote(scan, DETC_SOURCE);
+    if (gap) {
+      return unconfirmedCaseResponse(`사건번호 '${caseNo}' 헌재 결정`, gap,
+        `잠시 뒤 다시 조회하거나 search_decisions(domain="constitutional", options={caseNumber:"${caseNo}"}, sort="nasc", display=100, page=N) 로 쪽을 넘겨 확인하세요.`);
+    }
+    return { content: [{ type: "text", text: `[NOT_FOUND] 사건번호 '${caseNo}' 헌재 결정을 헌재결정례에서 찾지 못했습니다. 부호(헌가·헌바·헌마 등)와 번호를 확인하세요.` }], isError: true };
+  }
+  const result = await getConstitutionalDecisionText(apiClient, { id, full: args.full, apiKey: args.apiKey });
+  if (result.isError) return result;
+  // 판례일련번호가 아니라 헌재결정례일련번호다. get_precedent_text(id=…)로는 조회되지 않는다
+  const note = `ℹ️ 헌재 사건번호라 판례가 아닌 헌재결정례에서 찾았습니다. 다시 볼 때: get_decision_text(domain="constitutional", id="${id}")\n\n`;
+  return { content: result.content.map((c, i) => i === 0 ? { ...c, text: truncateResponse(note + c.text) } : c) };
 }

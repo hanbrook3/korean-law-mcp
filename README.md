@@ -1,617 +1,178 @@
 # Korean Law MCP
 
-**법제처 42개 API를 9개 도구로.** 법령, 판례, 행정규칙, 자치법규, 조약, 해석례(국세청 포함) + **LLM 환각 방지 인용 검증** + **조문 영향 그래프** + **시점 비교 자동 diff** + **이럴 땐 이렇게 — 5단계 안내** + **판례 생사 확인(Citator)** + **행위시법 판단**을 AI 어시스턴트나 터미널에서 바로 사용.
+**법제처 42개 API를 10개 도구로.** 법령·판례·행정규칙·자치법규·조약·해석례(국세청 포함)를 AI 어시스턴트와 터미널에서 조회하고, **AI 답변의 법령 인용을 원문과 대조**합니다.
 
 [![npm version](https://img.shields.io/npm/v/korean-law-mcp.svg)](https://www.npmjs.com/package/korean-law-mcp)
+[![npm downloads](https://img.shields.io/npm/dm/korean-law-mcp.svg)](https://www.npmjs.com/package/korean-law-mcp)
+[![GitHub stars](https://img.shields.io/github/stars/chrisryugj/korean-law-mcp?style=flat)](https://github.com/chrisryugj/korean-law-mcp/stargazers)
 [![MCP 1.27](https://img.shields.io/badge/MCP-1.27-blue)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![MCP Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2Fservers%3Fsearch%3Dio.github.chrisryugj%2Fkorean-law-mcp%26version%3Dlatest&query=%24.servers%5B0%5D.server.version&label=MCP%20Registry&color=blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.chrisryugj/korean-law-mcp)
 
-> 법제처 Open API 기반 MCP 서버 + CLI. Claude Desktop, Cursor, Windsurf, Zed, Claude.ai 등에서 바로 사용 가능.
+<a href="https://jocohunt.com/p/5lkkxp3x" target="_blank" rel="noopener" title="조코헌트 주간 1등 Top 1 위너">
+  <img
+    src="https://jocohunt.com/images/badges/weekly-light.svg"
+    alt="조코헌트 주간 1등 Top 1 위너"
+    style="width: 250px; height: auto;"
+  />
+</a>
+
+법제처 Open API 기반 MCP 서버와 CLI입니다. Claude.ai·Claude Desktop·Claude Code·ChatGPT·Cursor·Windsurf·Zed 등 MCP를 지원하는 곳에서 씁니다.
 
 [English](./README-EN.md)
 
-![Korean Law MCP 데모](./demo.gif)
+> **옛 주소 종료 안내 (2026. 11. 17.)** 원격 서버를 국내 공공 클라우드로 옮겼습니다. `https://korean-law-mcp.fly.dev/mcp` 는 **2026. 11. 17.** 부터 법령을 조회하지 않고 새 주소 안내만 돌려줍니다. 커넥터·설정의 주소를 `https://mcp.gomdori.app/law` 로 바꿔 다시 등록해 주세요(본인 키는 그대로 `?oc=본인키`). 도구와 사용법은 같습니다.
 
----
+- ⚖️ **법령 원문 그대로**: 법령·판례·행정규칙·자치법규·조약·해석례, 판례류 **23개 도메인**을 법제처 원문에서 조회합니다. 과거 시점 조문과 폐지 법령의 후속 규정까지 찾습니다.
+- ✅ **AI 답변 인용 검증**: 답변 속 조문·판례 번호가 실제로 있는지, 제목이 맞는지 법제처 DB와 대조합니다. [실제 결과](#검증분석-기능)
+- 📈 **공개 서버 하루 평균 약 165만 건 요청**: `mcp.gomdori.app`(MCP 5종 합계, 2026. 11. 2.~10. 9일 실측, 연결 과정 요청 포함). 그중 법령 MCP가 약 85%(2026. 10. 표본)입니다.
 
-## v4.4.0 — 노출 도구 통폐합 19개 → 9개 (컨텍스트 52% 감축)
+쓸모 있었다면 GitHub ⭐ 하나 눌러주세요. 다른 사람이 이 도구를 찾는 데 도움이 됩니다.
 
-MCP 클라이언트가 매 세션 읽는 도구 목록(ListTools)을 ~15.1KB → ~7.2KB로 줄였습니다.
+[![국가법령정보 MCP 활용하기: 영상 보기](./docs/video-intro.jpg)](https://youtu.be/gmkuOqIV3dc)
 
-- `chain_*` 8개 → **`legal_research`** 하나로 (`task` 파라미터: full_research·law_system·action_basis·dispute_prep·amendment_track·ordinance_compare·procedure_detail·document_review)
-- 킬러피처 4개(`verify_citations`·`cite_check`·`applicable_law`·`impact_map`) → **`legal_analysis`** 하나로 (`mode` 파라미터)
-- **하위호환**: 기존 도구명 직접 호출·`execute_tool` 경유 모두 그대로 동작. 광고 목록에서만 빠짐
+<sub>▶ 누르면 유튜브에서 재생됩니다.</sub>
 
-## v4.3 — 판례 생사 확인 + 행위시법 판단
+| Claude에 연결하기 | ChatGPT에 연결하기 |
+|:---:|:---:|
+| [![Claude에 법령MCP 연결하기](./docs/video-claude.jpg)](https://youtu.be/KaUKLOH7290) | [![GPT에 법령MCP 연결하기](./docs/video-gpt.jpg)](https://youtu.be/-qMk-ajW-GQ) |
 
-**"이 판례 아직 유효한가?" + "사건 시점엔 어떤 법이 적용되나?"** — 법률 실무에서 가장 위험한 두 실수를 잡는다.
+다른 분들이 만든 연결 영상과 활용 영상은 [영상](#영상) 목록에 있습니다.
 
-### 1. `cite_check` — 판례 생사 확인 (한국형 Shepard's Citator)
-
-```
-"2007다27670 아직 유효해?"
-```
-
-→ 그 사건번호를 **인용한 후속 판례를 본문검색으로 역추적** + 전원합의체 후속 판결 본문 정밀 스캔 → 변경·폐기 선언 감지:
-
-```
-📊 판정: ❌ 변경·폐기 신호 감지 — 2018다248626(판례 변경 선언, 저촉 범위 변경)
-   맥락: "…2008년 전원합의체 판결은 이 판결의 견해와 배치되는 범위에서 변경하기로 한다…"
-```
-
-판결문이 사건번호 대신 "(이하 '2008년 전원합의체 판결'이라 한다)" 별칭으로 변경 선언하는 관행까지 추적. 변경된 판례를 살아있는 것처럼 인용하는 사고를 차단한다. 무료 도구 중 유일.
-
-### 2. `applicable_law` — 행위시법 판단 + 부칙 경과규정
-
-```
-"2023.5.10 당시 도로교통법 제44조"
-```
-
-→ 기준일에 **시행 중이던 버전(MST) 특정** → 그 시점 조문 본문 → 현행과 비교 → **이후 개정 부칙의 적용례·경과조치 자동 발췌** + 행위시법(형법 §1)·제재처분 위반행위시법(행정기본법 §14③) 법리 안내. LLM이 현행법으로 오답하는 것을 구조적으로 방지.
-
----
-
-## v4.0 — 3개 킬러 기능 동시 추가
-
-**조문 영향 그래프 + 시점 비교 + 단계별 안내.** 법무팀·연구자·실수요자가 매뉴얼로 며칠 걸리던 작업이 한 번에.
-
-### 1. `impact_map` — 조문 한 줄의 파급효과 그래프
-
-```
-"민법 제103조 인용한 판례"
-```
-
-→ 대법원 판례·헌재 결정·법령해석·행정심판·자치법규를 **역방향 탐색** + 조문이 인용한 다른 법령(정방향) + **mermaid 그래프 코드** 자동 생성. claude.ai에서 바로 시각화.
-
-```mermaid
-graph LR
-    민법_제103조["⚖️ 민법 제103조"] --> P["📚 대법원 판례"]
-    민법_제103조 --> C["⚖️ 헌재 결정"]
-    민법_제103조 --> O["🏛️ 자치법규"]
-```
-
-### 2. `time_travel` — 두 시점 본문 자동 diff
-
-```
-"개인정보보호법 2020-01-01 vs 2025-11-01"
-```
-
-→ 임의의 두 시점에 시행 중이었던 본문을 자동으로 가져와 **조문 단위 자동 diff**: 추가(+) / 삭제(-) / 변경(△) 분류 + 변경 전후 본문 + 자수 변화량.
-
-### 3. `action_plan` — 이럴 땐 이렇게, 5단계 안내
-
-```
-"전세금 못 받았어"
-```
-
-→ STEP 1 상황진단(주택임대차보호법 자동 식별) → STEP 2 권리/구제수단(판례) → STEP 3 신청기관/기한(행정규칙+해석) → STEP 4 필요서류/양식(별표) → STEP 5 함정/주의(시효·법률구조공단). 평소 말투 그대로 → 실행 가능한 단계로 변환.
-
-### + v4.2.0 — 법령 현행성 가드 (개정 전 법령 오답 방지)
-
-`search_law` 결과에 `[현행]` / `⚠️[연혁-과거버전]` 라벨 + 시행일 표기(현행 우선 정렬), `get_law_text` 본문 헤더에 조회기준일 vs 시행일 비교 라벨(시행 예정·efYd 과거 조회 경고)과 **구 법령명**("(구 법령명: 화재예방, 소방시설 설치ㆍ유지 및 안전관리에 관한 법률…)") 표기. LLM이 분법·개정된 법령을 학습데이터 속 옛 버전과 혼동하지 않도록 도구 출력 단계에서 차단.
-
-### + v4.1.0 — 판례 검색 구조화 + 상세 증거 자동 연결
-
-판례 검색을 공통 구조화 core(`searchPrecedentsStructured`)로 통합. 긴 자연어/개념형 질의를 compact query로 보정하고, 사건번호→제목→본문검색 순으로 폴백. 상위 판례를 `get_precedent_text`에 자동 연결(기본 2건/최대 5건)해 근거 본문을 함께 제공하며, `search_decisions(domain="precedent", options.includeText=true)`로 opt-in. 다건 상세조회 합산 시 뒷 판례가 잘리던 문제도 건당 본문 예산 배분으로 해결. (외부 PR #46 + 후속 최적화)
-
-### + v4.0.9 — 법제처 API `Referer` 헤더 자동 주입
-
-법제처 OPEN API가 **`Referer` 헤더 없는 요청을 OC 키 유효 여부와 무관하게 거부**("사용자 정보 검증 실패")하는 문제 대응. `law.go.kr` 계열 호스트 호출 시 기본 `Referer`를 자동 주입한다(`LAW_REFERER`로 override). IP/도메인 등록 문제로 오인되기 쉬운 증상의 실제 근본 원인이었음 — IP 등록을 했는데도 모든 검색이 실패하던 케이스를 해결. (외부 PR #45)
-
-### + v4.0.8 — 법제처 빈/HTML 응답 자동 재시도
-
-법제처 OPEN API가 간헐적으로 200 상태에 **빈 본문이나 HTML 점검 페이지**를 반환하던 문제 대응. 이 경우 XML 파서가 `missing root element`로 터지며 "됐다 안 됐다" 증상이 발생했음. `fetchWithRetry`가 빈/HTML 응답을 일시 장애로 간주해 자동 재시도(exponential backoff)하고, 재시도 소진 후에도 빈 응답이면 `search_law`가 `missing root element` 대신 명확한 안내 메시지를 반환하도록 수정. (IP 등록·OC 키와 무관한 외부 응답 불안정 이슈)
-
-### + v4.0.7 — 국세청 판례 본문 fallback
-
-법제처 JSON API에 본문이 비어 오는 판례를 국세청 `taxlaw.nts.go.kr`에서 HTML로 자동 보강. JSON 실패·파싱 실패·본문 누락 세 경우 모두 fallback으로 진입하며 안전하게 회수됨. 사내망/SSL inspection 환경용 `LAW_EXTERNAL_HTTPS_PROXY`(선택)·`LAW_EXTERNAL_TLS_REJECT_UNAUTHORIZED`(진단용) 지원 — 자세한 설정은 아래 "국세청 판례 서버 TLS/프록시 설정" 섹션 참조. (외부 PR #44)
-
-### + v4.0.6 — 법제처 API 프로토콜 설정 + 판례 재검색 개선
-
-폐쇄망/인증서 문제 환경을 위해 `LAW_API_PROTOCOL=http` 옵션 추가(기본 https). 판례 재검색 키워드 후보 생성 개선으로 매칭률 향상. (외부 PR #41/#42)
-
-### + v4.0.5 — 의존성 취약점 일괄 패치 (Security)
-
-`npm audit` High 4건(@xmldom/xmldom 5건의 XML injection + DoS, @hono/node-server 경로 우회, express-rate-limit IPv6 우회, fast-uri path traversal) 일괄 패치. 모두 semver-major 변경 없는 patch/minor 업데이트. `npm audit` → **0 vulnerabilities**. 코드 변경 0건. 자세한 GHSA 목록은 [CHANGELOG](CHANGELOG.md#405---2026-05-23) 참조.
-
-### + v4.0.4 — 약어 부분 매칭
-
-기존 약어 처리는 query 전체가 등록 약어와 정확 일치할 때만 동작 ("화관법" → "화학물질관리법"). v4.0.4는 약어가 다른 토큰과 **결합된** query도 풀네임 변형으로 자동 확장.
-
-```
-"화관법 시행령"      → "화학물질관리법 시행령"
-"화관법 제5조"       → "화학물질관리법 제5조"
-"산안법 시행규칙"    → "산업안전보건법 시행규칙"
-"중처법 제4조 책임자" → "중대재해 처벌 등에 관한 법률 제4조 책임자"
-```
-
-`extractEmbeddedAliases` 신규 + `expandLawQuery`/`expandOrdinanceQuery` 통합. 회귀 0건.
-
----
-
-## v3.5 — AI 법률 답변의 환각을 잡아내다
-
-**LLM이 지어낸 가짜 조문을 실시간으로 탐지.** 법제처 공식 DB로 모든 인용을 교차검증.
-
-```
-"민법 제750조에 따라 불법행위 손해배상을 청구하고,
- 근로기준법 제60조 제1항은 연차유급휴가를 규정하며,
- 상법 제401조의2 제7항에 따라 이사 책임을 물을 수 있고,
- 형법 제9999조는 가중처벌을 정한다"
-```
-
-→ `verify_citations` 한 번으로 (실제 법제처 API 교차검증 결과):
-
-- ✓ 민법 제750조(불법행위의 내용) 실존
-- ✓ 근로기준법 제60조(연차 유급휴가) 제1항 실존
-- ✗ **상법 제401조의2 — 제7항 없음 (최대 제2항)**
-- ✗ **형법 제9999조 — 해당 조문 없음 (존재 범위: 제1조~제372조)**
-
-**ChatGPT·Claude가 쓴 법률 답변을 그대로 믿지 마세요.** 법률 AI 서비스, 로펌, 학생, 계약서 검토에서 신뢰도 체크 필수.
-
----
-
-## v3.2.0+ — 자연어로 복합 분석
-
-사용법은 똑같습니다. **그냥 자연어로 물어보세요.** AI가 질문을 알아듣고, 필요한 분석을 자동으로 추가해줍니다.
-
-### 과태료 받았는데, 감경 가능할까?
-
-```
-"식품위생법 영업정지 과태료 감경 가능?"
-```
-
-→ 위반 유형별 **처분 기준표** (1차·2차·3차 금액) + **벌칙 조항** 원문 + 실제로 **감경된 행정심판 사례** + 해당 조항 **개정 이력**까지 한 번에 나옵니다.
-
-### 이 물건 수입하려는데, 법적으로 뭘 확인해야 하지?
-
-```
-"수입 통관 FTA 적용 확인"
-```
-
-→ **관세법** + **관세청 유권해석** + **FTA 조약 원문** + **세율 별표** + 관세 분쟁 시 **조세심판원 판결**까지. 예전에는 법제처·관세청·조세심판원·외교부 4곳을 따로 뒤져야 했습니다.
-
-### 건축허가 처리, 어디서부터 시작하지?
-
-```
-"건축법 허가 절차"
-```
-
-→ **법적 근거** (법률→시행령→시행규칙) + **수수료·서식** + 관련 **훈령·예규·고시** + 우리 지자체 **조례 특칙** + **유권해석**까지 원스톱.
-
-### 법 하나 고치면 뭐가 같이 바뀌어야 하지?
-
-```
-"건축법 영향도 분석"
-```
-
-→ **하위법령**(시행령·시행규칙) + 전국 **자치법규** 중 영향받는 것 + 관련 **행정규칙** 목록이 나옵니다.
-
-### 이 법의 위임 사항, 다 만들어졌나?
-
-```
-"국민건강보험법 위임입법"
-```
-
-→ "시행령으로 정한다"고 돼 있는 조항 중 **아직 시행령이 안 만들어진 것**을 찾아줍니다.
-
-### 이 조례, 상위법에 어긋나지 않나?
-
-```
-"주차 조례 상위법 적합성"
-```
-
-→ **헌법재판소 위헌 결정** + **행정심판 취소 사례** 중 비슷한 조례 관련 건을 검색하고, **상위법 근거**를 대조합니다.
-
-### 이 조문, 언제 바뀌었고 판례는 어떻게 달라졌지?
-
-```
-"근로기준법 개정이력 타임라인"
-```
-
-→ **신구대조표** + 조문별 **개정 이력** + 해당 법령의 **판례·해석례**를 시간순으로 묶어줍니다.
-
----
-
-> **사용법 변경 없음.** 기존처럼 자연어로 물어보면 됩니다. 질문에 따라 AI가 알아서 추가 분석을 붙입니다.
->
-> 모든 결과 끝에 **"이어서 할 수 있는 조회"**가 제안됩니다. 복사해서 바로 이어가세요.
-
-<details>
-<summary>v3.2.1~v3.5.5 변경 이력</summary>
-
-**v3.5.5** — 법제처 API 봇 차단 우회 (긴급 핫픽스)
-
-법제처 OPEN API가 Node.js 기본 User-Agent(`undici/...`)를 봇으로 분류해 거부하기 시작 → fly.dev/Vercel 등 모든 클라우드 호스팅에서 `[EXTERNAL_API_ERROR] fetch failed` 또는 "사용자 정보 검증에 실패하였습니다" XML로 죽는 현상.
-
-- **`fetch-with-retry.ts`에 일반 브라우저 UA 기본 헤더 주입** — 호출자 코드 변경 0, 한 줄 패치로 모든 도구 복구. `LAW_USER_AGENT` 환경변수로 override 가능
-- 에러 메시지가 "정확한 서버장비의 IP주소 및 도메인주소를 등록해 주세요"여서 IP 화이트리스트 차단으로 오인되기 쉬웠음 — 실제 원인은 UA 검증
-- claude.ai 커스텀 커넥터로 `https://korean-law-mcp.fly.dev/mcp?oc=...` 사용하던 사용자 즉시 영향. v3.5.5 배포로 자동 복구
-
-**v3.5.4** — 실사용 피드백 반영: NOT_FOUND 명시 시그널 전면 도입
-
-사용자 피드백: "실사용하면 자꾸 답변 못 찾고 AI가 지맘대로 답변함. 못 찾으면 리턴값을 명확하게."
-
-**근본 원인**: 일부 도구가 조회 실패 시 `isError` 플래그를 세팅하지 않거나 "없습니다"만 반환 → LLM이 실패 감지 못하고 창작 답변 생성.
-
-- **`[NOT_FOUND]` / `[HALLUCINATION_DETECTED]` 머신 파싱 마커 전면 도입** — 모든 실패 응답에 기계적으로 감지 가능한 프리픽스 + "⚠️ LLM은 추측/생성 금지" 경고문 표준화
-- **`verify_citations`** — `failCount > 0`일 때 `isError: true` 설정. 환각 검출됐는데 "검증 성공"으로 오인되던 심각한 버그 수정
-- **`annex.ts` / `law-text.ts` / `article-detail.ts` 등 10+개 파일** — `isError: true` 누락 수정
-- **체인 도구 부분 실패 투명화** — `chains.ts`의 silent-drop 패턴 제거. 실패한 섹션도 `[NOT_FOUND / FAILED]` 마커와 사유를 명시 노출 (80자 → 200자 확장)
-- 신규 헬퍼 `notFoundResponse(message, suggestions?)`로 일관성 확보
-
-**v3.5.3** — `verify_citations` 실증 검증 후 3개 치명 버그 수정
-
-실제 법제처 API로 5건 테스트 → false negative 3건 발견 → 근본 원인 수정:
-
-- **"민법" → "난민법" 부분매칭 오매칭** — 기존 `chains.ts`의 `findLaws`/`scoreLawRelevance`가 이미 해결해둔 로직인데 verify_citations가 재사용하지 않고 자체 로직으로 중복 구현했던 것. 공용 모듈 `lib/law-search.ts`로 추출하여 양쪽 재사용 (중복 제거)
-- **원숫자(①②③…) 항번호 파싱 실패** — 법제처 API가 `항번호`를 `"① "` 형태로 리턴하는데 기존 `parseInt(raw.replace(/[^\d]/g, ""))`가 유니코드 원숫자를 제거해 NaN. 근로기준법 제60조 제1항이 실존함에도 "최대 제0항" 오판정 → `lib/article-parser.ts`에 `parseHangNumber()` 원숫자 매핑 유틸 추가
-- **짧은 법령명 검색 누락** — 법제처 lawSearch API가 `display=20`에서 "상법"을 결과 34번째로 리턴. `apiClient.searchLaw`에 display 파라미터 추가, verify_citations는 `searchDisplay=100`으로 호출
-
-검증 후 5/5 정확 판정 (위 예시 결과가 그 출력).
-
-**v3.5.2** — kordoc 2.3.0 → 2.4.0 업데이트 (별표/서식 파싱 엔진)
-
-**v3.5.1** — lite/full 프로필 체계 제거 (V3_EXPOSED 16개 고정 노출 도입 후 실질 미사용). `tool-profiles.ts`에서 `LITE_TOOLS`/`parseProfile`/`filterToolsByProfile` 제거, 헬스 엔드포인트 거짓 `profiles` 필드 → 정확한 `tools: { exposed: 16, total: 92 }` 로 교체. Breaking change 아님 (`?profile=lite`도 이미 무시되던 값)
-
-**v3.5.0** — Killer feature: `verify_citations` 인용 검증 + Critical 핫픽스 + 보안 강화
-
-- **`verify_citations`** 신규 — LLM 환각 방지. 사용자 텍스트에서 조문 인용 정규식 추출 + 직전 30자 lookback으로 법령명 역추적 + 법제처 DB 병렬 교차검증. 결과: ✓(실존) / ✗(없음, 존재 범위 제시) / ⚠(법령명 불명확)
-- **Critical 핫픽스** — v3.4.0 `full` 파라미터가 12개 도메인(tax_tribunal, customs, ftc, pipc, nlrc, acr, treaty, interpretation 등)에서 스키마에 필드가 없어 조용히 무시되던 문제 수정. `unified-decisions.ts`가 하위 핸들러 응답을 받은 뒤 `compactLongSections()` 후처리로 계단식 축약 일괄 적용
-- **보안 High 2건** — `fetch-with-retry.ts` 타임아웃/네트워크 에러에 API 키 포함 URL이 로그로 유출되던 문제 → `maskSensitiveUrl()`로 `OC=***` 마스킹. `trust proxy true` → `TRUST_PROXY` 환경변수(기본 `1`), X-Forwarded-For 스푸핑 rate limit 우회 차단
-- **품질 3건** — `decision-compact.ts` 날짜 정규식 경계 가드, TAIL 경계 `". "` 오탐 제거, `stripRepeatedSummary` 종료점 정확 탐지
-- **UX** — 체인 8개 description 구체화(LLM이 체인 선택 가능), 검색 결과 "💡 다음: get_law_text(...)" 힌트, `search_law` 약칭/오타 확장 자동 재시도, `query-router` 패턴 5개 추가, `discover_tools` 별칭 매칭 27개
-
-**v3.4.0** — 판례 응답 토큰 평균 74% 감축 + `get_decision_text`에 `full` 파라미터 추가
-
-법령 RAG 관점에서 판례 응답 구조를 재해석: 판시사항·판결요지·주문은 규범 재사용의 핵심이라 full 유지, "이유" 전문은 사안별 사실관계 나열이라 LLM이 대부분 소비만 하고 버림. 이 비대칭을 활용해 판례/헌재/행심(`precedent`/`constitutional`/`admin_appeal`) 3개 도메인에 **계단식 축약 + structured ref densify** 적용. `lib/decision-compact.ts` 신규:
-
-- **`compactBody`** — 전문/이유 섹션을 앞 800자 + 중략 마커 + 뒤 400자로 축약. 판결 종결어미(`~다.`, `~라 할 것이다.`)와 문장 경계 가드 내장. `minSave` 가드로 짧은 본문(1300자 이하)은 skip
-- **`densifyLawRefs`** — 참조조문의 괄호 설명 제거 (`제390조(채무불이행과 손해배상)` → `제390조`). 평균 40~55% 절감
-- **`densifyPrecedentRefs`** — 참조판례의 "선고"/"판결" 제거 + 날짜 공백 압축 (`2020. 3. 26. 선고 2018두56077 판결` → `2020.3.26. 2018두56077`)
-- **`stripRepeatedSummary`** — 법제처 API가 판시/요지를 본문 앞쪽에 또 섞어 보내는 케이스 탐지·제거
-
-`get_decision_text`에 `full?: boolean` 파라미터 추가. 미지정(기본)=축약, `true`=전문. 응답 중간의 `⋯ 중략 N자 (full=true로 전문 조회) ⋯` 마커가 재호출 힌트 역할.
-
-**실측 (실제 법제처 API, 고정 ID 8건)**:
-
-| 도메인 | Before avg | After avg | 절감 |
-|---|---:|---:|---:|
-| 판례 | 5,230 chars | 3,049 chars | **-42%** |
-| 헌재 | 8,368 chars | 1,703 chars | **-80%** |
-| 행심 | 8,429 chars | 1,491 chars | **-82%** |
-| **종합** | **7,606 chars (1,901 tok)** | **1,960 chars (490 tok)** | **-74%** |
-
-긴 결정례(15,000자↑)에서 **80~89%** 절감이 가장 두드러짐. 짧은 본문은 `minSave` 가드로 원본 유지. 품질 손실 없음 (판시·요지·주문은 항상 full).
-
-부가로 **ListTools 페이로드도 -14%** (9,671 → 8,296 bytes, 344 토큰↓): `chain_*` 8개 description 간결화, `search_decisions`/`get_decision_text` 필드 describe에서 17 도메인 중복 표기 제거.
-
-**v3.3.1** — 법령 약칭 사전 대폭 확장 (11 → 52개, +41)
-
-lexdiff에서 "산안기준규칙" 질의가 법제처 aiSearch의 키워드 부분매칭으로 **국가표준기본법**으로 환각되던 사례가 발견돼 `resolveLawAlias`의 `LAW_ALIAS_ENTRIES`를 대폭 보강. 다빈도 노무/안전(산안법·중처법·근기법 등), 개인정보/정보통신(개보법·정보통신망법), 청렴/이해충돌(청탁금지법·이해충돌방지법), 공공계약(국가계약법·지방계약법), 부동산/임대차(주임법·상임법·부거법), 공정거래(공정거래법·하도급법·약관법·표시광고법·가맹사업법), 금융(자본시장법·특금법·전금법), 도시계획(국토계획법·도정법), 환경(감염병예방법·대기환경법), 운수(여객운수법·화물운수법), 민·형사 절차(민소법·형소법·민집법), 사회보험(국건법·산재보험법·고보법), 통신(전기통신사업법) 커버. `api-client.ts`/`law-parser.ts`가 이미 `resolveLawAlias`를 사용 중이라 **데이터 추가만으로 기존 검색 경로가 자동 혜택**. 신규 41개 + 회귀 4개 포함 **45/45 테스트 통과**.
-
-**v3.3.0** — HTTP stateless 모드 전환 + kordoc 2.3.0
-
-원격 서버(`korean-law-mcp.fly.dev`)가 주기적으로 OOM kill로 재시작되면서 기존 세션 ID가 무효화되던 문제를 근본 해결. MCP 공식 stateless 패턴(`sessionIdGenerator: undefined`)으로 전환하여 매 요청마다 fresh `Server + Transport`를 생성, 요청 종료 시 즉시 해제. in-memory 세션 Map·InMemoryEventStore·idle cleanup 전부 제거로 누수 원인 소거. 재시작·스케일아웃·배포 모두 무손실. `GET /mcp`·`DELETE /mcp`는 공식 예제와 동일하게 `405`. API 키는 `AsyncLocalStorage`로 요청 단위 격리 (race condition 방지).
-
-- **HTTP stateless 전환** — [src/server/http-server.ts](src/server/http-server.ts) (참고: `@modelcontextprotocol/sdk/examples/server/simpleStatelessStreamableHttp.js`)
-- **kordoc 2.2.5 → 2.3.0** — 별표/서식 파싱 엔진 업데이트
-- **세션 관리 코드 완전 제거** — `sessions` Map, `MAX_SESSIONS`, idle cleanup `setInterval`, `InMemoryEventStore`, POST/GET/DELETE 분기 로직 삭제 (v3.2.3의 LRU eviction 접근을 대체)
-
-**v3.2.3** — HTTP 세션 안정성 중간 개선. `MAX_SESSIONS` 100→500 + LRU eviction. _v3.3.0의 stateless 전환으로 대체됨._
-
-**v3.2.2** — 별표/서식 조회 도구(`get_annexes`)를 기본 노출 도구에 추가. **노출 도구 수 14 → 15개**. 환불·감경 키워드 질의 시 별표 자동 조회 로직 추가.
-
-**v3.2.1** — kordoc 2.2.5 업데이트.
-
-</details>
-
-<details>
-<summary>개발자용: 시나리오 기술 상세</summary>
-
-기존 8개 체인 도구에 `scenario` 파라미터가 추가됐습니다. (노출 도구 수는 v3.5의 `verify_citations`, v4.0의 `impact_map`까지 추가돼 17개)
-
-| scenario | 호스트 체인 | 추가 조회 |
-|---------|-----------|----------|
-| `penalty` | chain_action_basis | 별표 처분기준표 + 벌칙 조항 + 감경 행심 + 개정이력 |
-| `customs` | chain_full_research | 관세청 해석례 + 조세심판 + FTA 조약 + 세율표 + 3단비교 |
-| `manual` | chain_procedure_detail | 법체계(행정규칙) + 해석례 + 연계 자치법규 |
-| `delegation` | chain_law_system | 위임법령 현황 + 법체계(행정규칙) + 조문 이력 |
-| `impact` | chain_law_system | 법체계 트리 + 연계 조례 + 조문별 연계 + 행정규칙 |
-| `timeline` | chain_amendment_track | 판례 + 해석례 시계열 매핑 |
-| `compliance` | chain_ordinance_compare | 헌재 위헌 결정 + 행심 위법 취소 + 상위법 근거 |
-
-시나리오는 쿼리 키워드에서 **자동 감지**되거나, `scenario` 파라미터로 **직접 지정**할 수 있습니다.
-
-**기타 개선:**
-- 법령체계도(`get_law_system_tree`)에 행정규칙(훈령/예규/고시) 출력 추가
-- 법령 검색 3차 fallback — 복합 쿼리에서 법령명 패턴 자동 추출
-- `chain_action_basis` 판례/해석례 검색 정확도 향상 (법령명 기반 검색)
-
-</details>
-
-<details>
-<summary>v3.1.0~v3.1.5 변경 이력</summary>
-
-**v3.1.5** — kordoc 2.2.4 + 문서 파싱 엔진 강화. README 현행화.
-
-**v3.1.4** — kordoc 2.2.4 업데이트. 병합 셀 HTML `<table>` 출력, markdownToHwpx 서식 강화.
-
-**v3.1.3** — 검색 결과 없음 힌트 통합 (18개 도구). 세션 정리 주기 단축 (30분→10분).
-
-**v3.1.2** — kordoc 2.2.1 업데이트. GFM 테이블 특수문자 이스케이프 및 pipe 충돌 방지.
-
-**v3.1.1** — kordoc 2.1→2.2 업데이트.
-
-## v3.1.0 — Production Hardening
-
-실사용 점검 기반 20개 파일 수정. 잠재적 버그, 보안, 안정성 일괄 개선.
-
-- **truncateResponse 누락 일괄 수정** — 17개 도구에서 50KB 응답 제한 미적용 수정
-- **HTTP 서버 세션 제한** — MAX_SESSIONS=100 추가, 503 응답 (DoS 방어)
-- **CORS 와일드카드 경고** — 미설정 시 stderr 경고 로그 추가
-- **파라미터 오염 방어** — `search_decisions`/`get_decision_text`의 options에서 핵심 필드 덮어쓰기 차단
-- **체인 도구 안정성** — 인증 에러(401/403/429) 즉시 전파, findLaws 안전 래핑
-- **API 클라이언트** — throwIfError에서 response body 소비 (스트림 누수 방지)
-- **CLI 개선** — REPL 모드 Ctrl+C 2회 강제종료 구현
-- **SSE 서버 제거** — 사용되지 않는 데드코드 삭제 (HTTP 서버가 SSE 스트리밍 지원)
-- **데드 코드/의존성 정리** — `zod-to-json-schema`, ordinance 힌트, `start:sse` script
-
-</details>
-
-<details>
-<summary>v3.0.x 변경 이력</summary>
-
-**v3.0.2** — Unified Architecture + Setup Wizard
-
-법제처 41개 API를 89개 MCP 도구로 구조화했던 v2.
-v3는 같은 41개 API를 **14개 도구**로 재압축했습니다 (v3.2.2 이후 15개, v4.3에서 19개, v4.4.0에서 통폐합으로 9개).
-
-| | 법제처 원본 | v2 | v3 |
-|---|:---:|:---:|:---:|
-| API/도구 수 | 41 | 89 | **14** |
-| AI 컨텍스트 비용 | - | ~110 KB | **~20 KB** |
-| 기능 커버리지 | - | 100% | **100%** |
-| 프로필 관리 | - | lite/full 분리 | **단일 (불필요)** |
-
-### 왜 89개가 14개가 됐나
-
-v2의 실수: API 하나당 도구 하나. 직관적이지만, AI 입장에서는 89개 스키마를
-전부 읽어야 해서 **컨텍스트의 절반을 도구 목록에 소비**했습니다.
-
-v3의 접근 전환: 비슷한 패턴의 도구를 `domain` 파라미터 하나로 통합.
-판례·헌재·조세심판·공정위 등 **17개 도메인**이
-`search_decisions(domain)` + `get_decision_text(domain)` **2개**로 합쳐졌습니다.
-
-나머지 전문 도구(용어, 별표, 이력 등)는 그대로 작동하되,
-`discover_tools` → `execute_tool`로 필요할 때만 접근합니다.
-
-### 사용자 입장에서 뭐가 좋아지나
-
-- **AI가 더 정확함** — 89개 중 고르던 AI가, 14개만 보고 즉시 판단
-- **응답 속도 체감 향상** — 컨텍스트 82% 절감
-- **설정 단순화** — lite/full 프로필 선택 불필요. 모든 클라이언트에서 동일한 14개
-- **17개 결정례 도메인 즉시 접근** — discover 거치지 않고 바로 검색
-
-### 기타 변경
-
-- **kordoc 1.6 → 2.2.5** — 문서 파싱 엔진 업그레이드 (XLSX/DOCX 지원, 보안 강화, 양식 채우기)
-- **행정심판 전문 조회 버그 수정** — API 응답 키 fallback 추가
-- **영문법령 전문 조회 버그 수정** — 신형 API 응답 구조 지원
-
-### 개발자에게
-
-MCP 도구 설계에서 **도구 수 ≠ 기능 수**입니다.
-41개 API를 89개로 펼쳤다가 다시 14개로 접은 이 과정이
-"적정 추상화 수준"을 찾는 여정이었습니다.
-
-핵심 패턴: **Dispatch Table + Domain Enum**.
-기존 handler 함수는 한 줄도 수정하지 않았습니다.
-
-</details>
-
-<details>
-<summary>v2.x 변경 이력</summary>
-
-**v2.3.2** — 운영 코드 품질 개선 (47파일, -179줄). 이모지/장식 축소, 체인 캐시, 에러 처리 통일.
-
-**v2.3.0** — 도구 프로필 (lite/full), URL 쿼리 API 키, kordoc 통합 파서.
-
-**v2.2.0** — 23개 신규 도구 (64→87). 조약, 법령-자치법규 연계, 문서분석 엔진.
-
-**v1.8~1.9** — 체인 도구 8개, 일괄 조문 조회, AI 검색 필터, 구조화 에러 포맷.
-
-</details>
-
----
-
-## 왜 만들었나
-
-대한민국에는 **1,600개 이상의 현행 법률**, **10,000개 이상의 행정규칙**, 그리고 대법원·헌법재판소·조세심판원·관세청까지 이어지는 방대한 판례 체계가 있습니다. 이 모든 게 [법제처](https://www.law.go.kr)라는 하나의 사이트에 있지만, 개발자 경험은 최악입니다.
-
-이 프로젝트는 그 전체 법령 시스템을 **9개 도구**로 감싸서, AI 어시스턴트나 스크립트에서 바로 호출할 수 있게 만듭니다. 법제처를 수백 번 수동 검색하다 지친 공무원이 만들었습니다.
+**목차**: [설치 및 사용법](#설치-및-사용법) · [사용 예시](#사용-예시) · [도구 구조](#도구-구조-10개) · [공개 서버](#공개-서버) · [최근 업데이트](#최근-업데이트) · [자주 묻는 질문](#자주-묻는-질문) · [문서](#문서)
 
 ---
 
 ## 설치 및 사용법
 
+공식 MCP 레지스트리 등록: [`io.github.chrisryugj/korean-law-mcp`](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.chrisryugj/korean-law-mcp)
+
+| 쓰는 곳 | 방법 | 설치 |
+|---------|------|------|
+| Claude.ai 웹 | 커넥터에 `https://mcp.gomdori.app/law?oc=본인키` 추가 ([방법 2](#방법-2-claudeai-웹에서-바로-사용-설치-없음)) | 없음 |
+| Claude Code | 플러그인 명령 두 줄 ([방법 1](#방법-1-claude-code-플러그인-한-줄-설치-가장-쉬움-)) | 없음 |
+| VS Code·Cursor | 아래 단추 | 없음 |
+| ChatGPT | 플러그인 › 추가 › 맞춤형 MCP 서버 ([방법 3](#방법-3-ai-데스크톱-앱에서-사용-설치-없음) 아래, [영상](https://youtu.be/-qMk-ajW-GQ)) | 없음 |
+| Claude Desktop·Windsurf·Zed | 설정 파일에 주소 추가 ([방법 3](#방법-3-ai-데스크톱-앱에서-사용-설치-없음)) | Claude Desktop만 Node.js |
+| 내 컴퓨터(서버를 거치지 않음) | `npx korean-law-mcp setup` ([방법 4](#방법-4-내-컴퓨터에-직접-설치-오프라인-가능)) | Node.js 20.19 이상 |
+| 터미널 | `korean-law "민법 제1조"` ([방법 5](#방법-5-터미널cli에서-직접-사용)) | Node.js 20.19 이상 |
+
+[![VS Code에 설치](https://img.shields.io/badge/VS_Code-법령MCP_연결-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=korean-law&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.gomdori.app%2Flaw%22%7D) [![Cursor에 설치](https://img.shields.io/badge/Cursor-법령MCP_연결-000000?style=flat-square&logo=cursor&logoColor=white)](https://cursor.com/en/install-mcp?name=korean-law&config=eyJ1cmwiOiJodHRwczovL21jcC5nb21kb3JpLmFwcC9sYXcifQ%3D%3D)
+
+<sub>VS Code·Cursor 단추는 키 없이 공용 한도로 연결합니다. 본인 키는 주소 끝에 `?oc=본인키`를 붙입니다.</sub>
+
 ### 0단계: API 키 발급 (무료, 1분)
 
-모든 방법에 공통으로 필요한 **법제처 Open API 인증키(OC)**를 먼저 발급받으세요.
+**법제처 Open API 인증키(OC)**입니다. 공개 서버를 쓰는 방법(1~3)은 키 없이도 공용 한도로 동작하고, 로컬 설치(방법 4·5)는 키가 꼭 있어야 합니다.
 
-1. [법제처 Open API 신청 페이지](https://open.law.go.kr/LSO/openApi/guideList.do)에 접속합니다.
-2. 회원가입 후 로그인합니다.
-3. **"Open API 사용 신청"** 버튼을 누릅니다.
-4. 신청서를 작성하면 **인증키(OC)**가 발급됩니다. (예: `honggildong`)
-5. 이 인증키를 아래 설정에서 사용합니다.
-
----
+[법제처 Open API 신청 페이지](https://open.law.go.kr/LSO/openApi/guideList.do) 접속 → 회원가입·로그인 → **「Open API 사용 신청」** → 신청서를 쓰면 **인증키(OC)**가 나옵니다(예: `honggildong`). 아래 설정에 이 키를 씁니다.
 
 ### 방법 1: Claude Code 플러그인 (한 줄 설치, 가장 쉬움) ⚡
 
-[Claude Code](https://claude.com/claude-code)를 쓴다면 두 줄이면 끝. API 키는 설치 중 자동으로 물어봅니다.
+[Claude Code](https://claude.com/claude-code)에서 아래 두 명령을 실행하세요. 플러그인은 공용 한도로 작동하며 개인 API 키를 요청하지 않습니다.
 
 ```
 /plugin marketplace add chrisryugj/korean-law-mcp
 /plugin install korean-law@korean-law-marketplace
 ```
 
-설치 중 **법제처 API 키**를 입력하라는 프롬프트가 뜹니다 (0단계에서 발급받은 `honggildong` 같은 키). 민감정보로 안전하게 저장됩니다.
+이후 「근로기준법 제74조 알려줘」, 「민법 제750조 판례 검증해줘」처럼 물으면 `korean-law` 도구가 자동으로 불립니다. 새 버전은 `/plugin marketplace update korean-law-marketplace`로 받습니다.
 
-**사용:** Claude Code에 자연어로 질문하면 `korean-law` MCP 도구가 자동 호출됩니다.
+> 플러그인은 공개 서버 `https://mcp.gomdori.app/law`에 연결합니다. 개인 키로 직접 실행하려면 [방법 4](#방법-4-내-컴퓨터에-직접-설치-오프라인-가능)를 쓰세요.
 
-```
-"근로기준법 제74조 알려줘"
-"민법 제750조 판례 검증해줘"
-```
+<details>
+<summary>설치 중 <code>Permission denied (publickey)</code> 오류가 나면</summary>
 
-**업데이트:** 새 버전이 나오면 한 줄로 최신화
-```
-/plugin marketplace update korean-law-marketplace
-```
+설치기가 GitHub에 SSH로 접속했는데 SSH 키가 없는 경우입니다(처음 Git을 쓰는 사람에게 자주 생김). 둘 중 하나로 해결합니다.
 
-> 내부적으로 `npx korean-law-mcp@latest`를 실행하므로 npm에 배포된 최신 버전이 항상 사용됩니다.
-
-#### Troubleshooting: `Permission denied (publickey)` 에러
-
-설치 중 다음 에러가 뜨면 Claude Code 설치기가 GitHub에 SSH로 접속을 시도했는데 SSH 키가 등록돼 있지 않은 경우입니다 (특히 처음 Git을 쓰는 비개발자/법률 실무자에게 자주 발생).
-
-```
-Failed to install: Failed to clone repository: Cloning into
-  '/Users/<user>/.claude/plugins/cache/temp_github_<id>'...
-  git@github.com: Permission denied (publickey).
-  fatal: Could not read from remote repository.
-```
-
-**해결 방법 (둘 중 하나 선택):**
-
-1. **HTTPS로 강제 우회 (가장 간단, 추천):** 터미널에 한 줄 실행 후 다시 `/plugin install` 시도
+1. **HTTPS로 우회 (가장 간단, 추천):** 아래 명령 뒤 다시 `/plugin install`. 그대로 둬도 괜찮습니다(HTTPS clone은 늘 동작)
    ```bash
    git config --global url."https://github.com/".insteadOf "git@github.com:"
    ```
-
-2. **SSH 키 생성 후 GitHub에 등록:** GitHub 계정으로 다른 저장소를 SSH로 자주 쓸 예정이라면
+2. **SSH 키 만들어 등록:** SSH를 자주 쓸 예정이라면
    ```bash
    ssh-keygen -t ed25519 -C "your-email@example.com"   # 엔터 3번
    cat ~/.ssh/id_ed25519.pub                            # 출력 복사
    ```
-   복사한 공개키를 [GitHub → Settings → SSH and GPG keys → New SSH key](https://github.com/settings/keys)에 붙여넣기
+   복사한 공개키를 [GitHub → Settings → SSH and GPG keys → New SSH key](https://github.com/settings/keys)에 붙여 넣습니다.
 
-설치 후에도 위 rewrite 설정은 그대로 둬도 무방합니다 (HTTPS clone이 항상 동작).
-
----
+</details>
 
 ### 방법 2: Claude.ai 웹에서 바로 사용 (설치 없음)
 
-아무것도 설치하지 않고, 주소 하나만 입력하면 됩니다. Claude Pro/Max/Team/Enterprise 요금제가 필요합니다 (Free는 커넥터 1개만 가능).
+주소 하나만 넣으면 됩니다. Claude Pro·Max·Team·Enterprise 요금제가 필요합니다(Free는 커넥터 1개만).
 
-**커넥터 추가 방법:**
+1. [claude.ai](https://claude.ai) 로그인 → 왼쪽 사이드바 아래 **본인 이름** → **설정** → **커넥터**
+2. **커스텀 커넥터 추가** → 이름 `korean-law`(아무거나 가능), URL은 아래 주소(`honggildong`을 **본인 인증키**로)
 
-1. [claude.ai](https://claude.ai)에 로그인합니다.
-2. 왼쪽 사이드바 하단의 **본인 이름**을 클릭합니다.
-3. **"설정"** (또는 Settings)을 선택합니다.
-4. **"커넥터"** (또는 Connectors) 메뉴로 들어갑니다.
-5. **"커스텀 커넥터"** 영역에서 **"커스텀 커넥터 추가"** 버튼을 클릭합니다.
-6. 아래 내용을 입력합니다:
-   - **이름**: `korean-law` (원하는 이름 아무거나 OK)
-   - **URL**: 아래 주소를 붙여넣으세요. `honggildong` 부분을 **0단계에서 발급받은 본인 인증키**로 바꾸세요:
+   ```
+   https://mcp.gomdori.app/law?oc=honggildong
+   ```
 
-```
-https://korean-law-mcp.fly.dev/mcp?oc=honggildong
-```
+3. **추가** → 커넥터 **구성**에서 모든 도구를 **항상 허용**으로 설정(매번 승인할 필요 없음, 중요)
+4. 채팅에서 「근로기준법 제74조 알려줘」 입력
 
-7. **추가** 버튼을 누르면 등록 완료!
-
-**도구 활성화 (중요!):**
-
-8. 추가한 커넥터의 **"구성"** (또는 Configure)을 클릭합니다.
-9. 도구 목록이 나오면, 모든 도구를 **"항상 사용"** (또는 Always allow)으로 설정합니다.
-10. 이렇게 하면 매번 승인할 필요 없이 AI가 바로 법령을 검색할 수 있습니다.
-
-**사용하기:**
-
-11. 채팅 화면으로 돌아가서 "근로기준법 제74조 알려줘"라고 입력하면 끝!
-
-> **참고**: 커넥터 URL을 수정하려면 삭제 후 다시 추가해야 합니다.
-
-> v3부터 프로필 선택이 필요 없습니다. 9개 도구가 42개 API 전체를 커버합니다.
-> 기존에 `?profile=lite&oc=...` 주소를 넣으셨다면 **그대로 두셔도 됩니다** — 동일하게 작동합니다.
-
----
+> 커넥터 URL을 바꾸려면 지우고 다시 추가합니다. 프로필 선택은 필요 없고(10개 도구가 42개 API 전체를 다룸), 기존 `?profile=lite&oc=...` 주소도 그대로 동작합니다.
 
 ### 방법 3: AI 데스크톱 앱에서 사용 (설치 없음)
 
-Claude Desktop, Cursor, Windsurf 같은 **데스크톱 앱**을 쓰고 있다면, 설정 파일에 아래 내용을 추가하세요.
+설정 파일에 주소를 넣고 앱을 다시 시작합니다.
 
-**설정 파일 위치 찾기:**
-
-| 앱 이름 | Windows | Mac |
-|---------|---------|-----|
+| 앱 | Windows | Mac |
+|----|---------|-----|
 | Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Cursor | 프로젝트 폴더 안 `.cursor/mcp.json` | 프로젝트 폴더 안 `.cursor/mcp.json` |
 | Windsurf | 프로젝트 폴더 안 `.windsurf/mcp.json` | 프로젝트 폴더 안 `.windsurf/mcp.json` |
+| Zed | `~/.config/zed/settings.json` | `~/.config/zed/settings.json` |
 
-#### Claude Desktop
-
-Claude Desktop은 원격 HTTP MCP 서버를 직접 연결하지 못하므로 `mcp-remote` 어댑터를 통해 연결합니다. [Node.js](https://nodejs.org) 18 이상이 필요합니다 (`npx` 사용을 위해).
+**Claude Desktop**은 원격 HTTP MCP 서버를 바로 연결하지 못해 `mcp-remote` 어댑터를 거칩니다([Node.js](https://nodejs.org) 18 이상, `npx`용).
 
 ```json
 {
   "mcpServers": {
     "korean-law": {
       "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://korean-law-mcp.fly.dev/mcp?oc=honggildong"
-      ]
+      "args": ["-y", "mcp-remote", "https://mcp.gomdori.app/law?oc=honggildong"]
     }
   }
 }
 ```
 
-> `honggildong`을 본인 인증키로 바꾸세요. Node.js를 설치하기 싫다면 [방법 4](#방법-4-내-컴퓨터에-직접-설치-오프라인-가능)의 로컬 설치를 사용하세요.
-
-#### Cursor, Windsurf 등 (원격 HTTP 지원 클라이언트)
+**Cursor·Windsurf 등 원격 HTTP를 지원하는 앱**은 주소를 바로 씁니다.
 
 ```json
 {
   "mcpServers": {
     "korean-law": {
-      "url": "https://korean-law-mcp.fly.dev/mcp?oc=honggildong"
+      "url": "https://mcp.gomdori.app/law?oc=honggildong"
     }
   }
 }
 ```
 
-> 이미 다른 MCP 서버가 설정되어 있다면, `"mcpServers": { ... }` 안에 `"korean-law": { ... }` 부분만 추가하면 됩니다.
+> 다른 MCP 서버가 이미 있으면 `"mcpServers": { ... }` 안에 `"korean-law": { ... }` 부분만 더합니다.
 
-저장 후 앱을 **재시작**하면 법령 도구가 활성화됩니다.
-
----
+**ChatGPT**는 왼쪽 「플러그인」 › 「추가」 › 「맞춤형 MCP 서버 만들기」에서 연결 주소 `https://mcp.gomdori.app/law?oc=본인키`, 인증 「인증 없음」으로 만듭니다. [연결 영상](https://youtu.be/-qMk-ajW-GQ)
 
 ### 방법 4: 내 컴퓨터에 직접 설치 (오프라인 가능)
 
-인터넷 없이 쓰고 싶거나, 원격 서버를 거치지 않으려면 직접 설치할 수 있습니다.
-
-**사전 준비:** [Node.js](https://nodejs.org) 18 이상이 설치되어 있어야 합니다.
+공개 서버를 거치지 않고 내 컴퓨터에서 법제처로 바로 조회합니다. [Node.js](https://nodejs.org) 20.19 이상(22.12 이상 권장)이 필요합니다.
 
 **자동 설치 (추천):**
 
 ```bash
-npx korean-law-mcp setup
+npx --ignore-scripts --omit=optional korean-law-mcp setup
 ```
 
-설치 마법사가 API 키 입력 → AI 클라이언트 선택 → 설정 파일 자동 등록까지 한 번에 처리합니다.
-Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI를 지원합니다.
+설치 마법사가 API 키 입력, AI 클라이언트 선택, 설정 파일 등록을 차례로 처리합니다. Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Gemini CLI, Zed, Antigravity를 지원합니다. 현재 폴더에 쓰는 설정(Claude Code `.mcp.json`, VS Code `.vscode/mcp.json`)은 git에 커밋될 수 있어 키를 평문으로 넣지 않습니다. Claude Code는 `${LAW_OC}` 참조를 넣으니 셸 설정에 `export LAW_OC=발급받은키`를 추가하고, VS Code는 처음 실행할 때 키를 묻습니다.
 
 **수동 설치:**
 
 ```bash
-npm install -g korean-law-mcp
+npm install --ignore-scripts --omit=optional -g korean-law-mcp
 ```
 
-AI 앱 설정 파일에 아래 내용을 추가합니다 (`honggildong`을 본인 인증키로 바꾸세요):
+AI 앱 설정 파일에 아래 내용을 넣고(`honggildong`을 본인 인증키로) 앱을 다시 시작합니다.
 
 ```json
 {
@@ -626,19 +187,15 @@ AI 앱 설정 파일에 아래 내용을 추가합니다 (`honggildong`을 본�
 }
 ```
 
-앱을 재시작하면 완료!
-
----
+사내망·폐쇄망 설정(HTTP 호출, 국세청 서버 인증서·프록시), Docker, 서버로 공개할 때의 기본값과 환경 변수는 [직접 운영·사내망 설정](docs/SELF-HOSTING.md)에 있습니다.
 
 ### 방법 5: 터미널(CLI)에서 직접 사용
 
-개발자라면 터미널에서 직접 법령을 검색할 수 있습니다.
-
 ```bash
 # 설치
-npm install -g korean-law-mcp
+npm install --ignore-scripts --omit=optional -g korean-law-mcp
 
-# 인증키 설정 (honggildong을 본인 키로 바꾸세요)
+# 인증키 설정 (honggildong을 본인 키로)
 export LAW_OC=honggildong        # Mac/Linux
 set LAW_OC=honggildong           # Windows CMD
 $env:LAW_OC="honggildong"       # Windows PowerShell
@@ -651,185 +208,286 @@ korean-law list --category 판례            # 카테고리별 필터
 korean-law help search_law                 # 도구별 도움말
 ```
 
----
-
 ### API 키 전달 방법 정리
 
-여러 방법으로 인증키를 전달할 수 있습니다. 위에서부터 우선 적용됩니다:
+위에서부터 먼저 적용합니다.
 
 | 방법 | 사용법 | 언제 쓰나 |
 |------|--------|-----------|
 | URL에 포함 | 주소 끝에 `?oc=내키` | 웹 클라이언트에서 가장 간편 |
-| HTTP 헤더 | `apikey: 내키` | 프로그래밍으로 연동할 때 |
-| 환경변수 | `LAW_OC=내키` | 로컬 설치(방법 3, 4) |
-| 도구 파라미터 | `apiKey: "내키"` | 특정 요청만 다른 키 쓸 때 |
+| HTTP 헤더 | `apikey: 내키` (`law-oc`·`x-api-key`·`Authorization: Bearer`도 받음) | 프로그램으로 연동할 때 |
+| 환경 변수 | `LAW_OC=내키` | 로컬 설치(방법 4·5) |
+| 도구 파라미터 | `apiKey: "내키"` | 특정 요청만 다른 키를 쓸 때 |
 
-### 법제처 API 프로토콜 설정
-
-법제처 API 호출은 기본적으로 HTTPS를 사용합니다. 사내망·폐쇄망 등 인증서 검증이 어려운 환경에서는 `LAW_API_PROTOCOL=http`를 설정해 HTTP로 호출할 수 있습니다.
-
-MCP 클라이언트 설정의 `env` 블록에 함께 넣는 방식이 가장 명확합니다:
-
-```json
-{
-  "mcpServers": {
-    "korean-law": {
-      "command": "korean-law-mcp",
-      "env": {
-        "LAW_OC": "honggildong",
-        "LAW_API_PROTOCOL": "http"
-      }
-    }
-  }
-}
-```
-
-터미널에서 직접 실행하거나 `.env` 파일을 사용할 수도 있습니다:
-
-```bash
-export LAW_API_PROTOCOL=http        # Mac/Linux
-set LAW_API_PROTOCOL=http           # Windows CMD
-$env:LAW_API_PROTOCOL="http"       # Windows PowerShell
-```
-
-```env
-LAW_OC=honggildong
-LAW_API_PROTOCOL=http
-```
-
-허용값은 `http`, `https`입니다. 설정하지 않거나 다른 값을 넣으면 `https`가 사용됩니다.
-
-### 국세청 판례 서버 TLS/프록시 설정
-
-국세청 출처 판례 본문은 법제처 JSON 응답만으로 제공되지 않는 경우가 있어, 내부적으로 `taxlaw.nts.go.kr`의 국세청 판례 서버를 추가 조회합니다. 이 서버는 HTTP로 접근해도 HTTPS로 리다이렉트되므로, `LAW_API_PROTOCOL=http` 설정과 별개로 Node.js 런타임이 `https://taxlaw.nts.go.kr` 인증서를 신뢰해야 합니다.
-
-사내망, 폐쇄망, 방화벽, SSL inspection 프록시 뒤에서는 브라우저로는 국세청 판례 페이지가 열리지만 Node.js `fetch()`만 `[EXTERNAL_API_ERROR] fetch failed`로 실패할 수 있습니다. 브라우저와 Node.js가 사용하는 인증서 저장소와 프록시 설정이 다를 수 있기 때문입니다.
-
-운영환경에서 먼저 Node.js 기준으로 HTTPS 연결을 확인하세요:
-
-```bash
-node -e "fetch('https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId=200000000000019303').then(r=>console.log(r.status,r.url)).catch(e=>console.error(e.name,e.message,e.cause))"
-```
-
-운영망에서 직접 연결이 끊기고 별도 웹 프록시를 거쳐야 한다면 실제 프록시 서버 주소를 설정하세요. 현재 이 설정은 국세청 판례 본문 fallback의 외부 HTTPS 연결에 적용됩니다:
-
-```env
-LAW_EXTERNAL_HTTPS_PROXY=http://proxy-host:8080
-```
-
-Windows에서 시스템 환경변수로 등록해야 하는 경우 관리자 권한 터미널에서 설정합니다. 적용 후 Windows 또는 Node.js 프로세스를 재시작하세요:
-
-```cmd
-setx LAW_EXTERNAL_HTTPS_PROXY http://proxy-host:8080 /M
-```
-
-프록시 경로에서도 사내 인증서 검증 문제가 남는 경우, 원인 확인용으로만 이 프로젝트의 외부 HTTPS 프록시 경로에 한해 TLS 인증서 검증을 임시 비활성화할 수 있습니다. 운영 상시 설정으로 사용하지 마세요:
-
-```cmd
-setx LAW_EXTERNAL_TLS_REJECT_UNAUTHORIZED 0 /M
-```
-
-진단 후 제거:
-
-```cmd
-reg delete "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v LAW_EXTERNAL_TLS_REJECT_UNAUTHORIZED /f
-```
+> 키 없이 공개 서버를 쓰면 키 없는 사용자 전원이 나눠 쓰는 서버 키 한도를 거칩니다. 자체 키를 넘기면 이 한도와 상관없습니다(무료 발급: https://open.law.go.kr).
 
 ---
 
 ## 사용 예시
 
+### 기본 조회
+
 ```
 "관세법 제38조 알려줘"
-→ search_law("관세법") → MST 획득 → get_law_text(mst, jo="003800")
+→ search_law("관세법") → MST 획득 → get_law_text(mst, jo="제38조")
 
 "화관법 최근 개정 비교"
-→ "화관법" → "화학물질관리법" 자동 변환 → compare_old_new(mst)
+→ "화관법" → "화학물질관리법" 자동 변환 → legal_research(task="amendment_track")
 
 "근로기준법 제74조 해석례"
-→ search_interpretations("근로기준법 제74조") → get_interpretation_text(id)
+→ search_decisions(domain="interpretation", query="근로기준법 제74조") → get_decision_text(domain="interpretation", id)
 
 "산업안전보건법 별표1 내용 알려줘"
-→ get_annexes(lawName="산업안전보건법 별표1") → HWPX 파일 다운로드 → 표/텍스트 Markdown 변환
+→ get_annexes(lawName="산업안전보건법 별표1") → HWPX 파일 받기 → 표·글 Markdown 변환
 ```
 
+약칭이 다른 말과 붙어도 풀어서 검색합니다: `화관법 시행령` → `화학물질관리법 시행령`, `중처법 제4조 책임자` → `중대재해 처벌 등에 관한 법률 제4조 책임자`.
+
+### 자연어로 복합 분석 (시나리오)
+
+자연어로 물으면 질문에 맞는 추가 분석을 자동으로 함께 보여 줍니다. 시나리오는 질문의 낱말에서 자동으로 찾거나 `scenario` 파라미터로 지정합니다.
+
+| 이렇게 물으면 | 이런 결과 |
+|---------------|-----------|
+| 「식품위생법 영업정지 과태료 감경 가능?」 | 처분 기준표(1·2·3차 금액) + 벌칙 조항 + 감경된 행정심판 사례 + 개정 이력 |
+| 「수입 통관 FTA 적용 확인」 | 관세법 + 관세청 유권해석 + FTA 조약 원문 + 세율 별표 + 조세심판원 판결 |
+| 「건축법 허가 절차」 | 법률 → 시행령 → 시행규칙 근거 + 수수료·서식 + 훈령·예규·고시 + 조례 특칙 + 유권해석 |
+| 「건축법 영향도 분석」 | 하위법령 + 영향받는 전국 자치법규 + 관련 행정규칙 |
+| 「국민건강보험법 위임입법」 | 「시행령으로 정한다」 조항 중 아직 시행령이 없는 것 |
+| 「주차 조례 상위법 적합성」 | 헌재 위헌 결정 + 행정심판 취소 사례 + 상위법 근거 대조 |
+| 「근로기준법 개정이력 타임라인」 | 신구대조표 + 조문별 개정 이력 + 판례·해석례 시간순 정리 |
+
+모든 결과 끝에 **이어서 할 수 있는 조회**를 제안합니다.
+
+### 검증·분석 기능
+
+| 기능 | 이렇게 물으면 | 하는 일 |
+|------|---------------|---------|
+| `verify_citations` | AI가 쓴 법률 답변 붙여 넣기 | 인용 조문·별표·서식·판례를 법제처 DB와 대조: 실존 ✓ / 없음 ✗(존재 범위 제시) / 제목 불일치 `[CONTENT_MISMATCH]` / 제목 일부만 같음(줄임·조사 차이) `[TITLE_PARTIAL]` / 삭제 조·항·호·별표·서식 `[DELETED]` / 형량·금액 불일치 `[NUMBER_MISMATCH]` / 폐지 `⌛ REPEALED`. 별표·서식은 그 법령의 별표 목록과 번호·종류를 대조하고 별표 안 호·목은 보지 않는다(`get_annexes` 로 본문 확인) |
+| `cite_check` | 「2007다27670 아직 유효해?」 | 그 사건번호를 인용한 후속 판례를 본문 검색으로 거슬러 찾고, 전원합의체의 변경·폐기 선언(「…변경하기로 한다」)을 감지 |
+| `applicable_law` | 「2023.5.10 당시 도로교통법 제44조」 | 기준일 시행 버전(MST) 특정 → 그 시점 조문 → 현행 비교 → 이후 개정 부칙의 적용례·경과조치 발췌. 옛 법령명·고시도 처리 |
+| `impact_map` | 「민법 제103조 인용한 판례」 | 판례·헌재·해석례·행정심판·자치법규 역방향 탐색 + 인용 법령 정방향 + mermaid 그래프 |
+| `amendment_table` | 개정할 조문 전문 붙여 넣기 | 신·구조문대비표: 현행을 자동으로 대조해 바뀐 곳 밑줄, 같은 부분 `----`, `(생  략)`·`<신  설>`. 로컬 실행은 한글(.hwpx) 저장 |
+| `time_travel` | 「개인정보보호법 2020-01-01 vs 2025-11-01」 | 두 시점 본문을 조문 단위로 비교: 추가(+)·삭제(-)·변경(△). `date` 하나만 주면 그날 시행된 개정 전후를 비교 |
+| `action_plan` | 「전세금 못 받았어」 | 상황 진단 → 권리·구제수단 → 신청기관·기한 → 필요서류·양식 → 주의할 점, 5단계 안내 |
+| `ordinance_radar` | 「광진구 주차장 조례」 | 조례 제1조(목적)에서 근거 상위법을 찾아 상위법 현행 시행일과 조례 시행일을 대조하고 정비 검토 대상 표시 |
+
+`verify_citations` 실제 결과 예시:
+
+```
+"주택임대차보호법 제3조의2 제2항 … 같은 법 제6조의3 제1항 … 제7조 제3항에 따라 5%를 넘지 못하고 … 제8조 제4항"
+
+✓ 주택임대차보호법 제3조의2(보증금의 회수) 제2항 실존
+✓ 주택임대차보호법 제6조의3(계약갱신 요구 등) 제1항 실존
+✗ 주택임대차보호법 제7조(차임 등의 증감청구권) · [NOT_FOUND] 제3항 없음 (최대 제2항)
+✗ 주택임대차보호법 제8조(보증금 중 일정액의 보호) · [NOT_FOUND] 제4항 없음 (최대 제3항)
+```
+
+### 자주 쓰는 옵션
+
+| 하고 싶은 일 | 호출 |
+|--------------|------|
+| 부칙(시행일·경과조치) 보기 | `get_law_text(mst, jo="부칙")` |
+| 특정 날짜 기준 본문 | `get_law_text(mst, efYd=기준일)`: 시행일이 아닌 날짜(오늘·사건일)도 그날 시행 버전으로 보정 |
+| 그날 시행 중이던 별표 | `get_annexes(lawName, date)` |
+| 판례명·본문 검색 함께 | `search_decisions(domain="precedent", options={search:"both"})` |
+| 긴 행정규칙의 일부만 | `get_admin_rule`의 `jo:"제9-5조"`·`chapter:"제9장"`·`keyword:"해외직접투자"`·`page:2` |
+| 법령 여러 건 변경 감시 | `execute_tool(tool_name="search_law_bulk")`: 법령명 배열 + `previous={법령ID: 직전 MST}`이면 MST가 바뀐 법령만 반환 |
+| 개정안 신·구조문대비표 | `legal_analysis(mode="amendment_table")`: 법령명 + 개정 조문 전문. 조례는 `currentText`, 로컬 실행은 `outputPath`로 한글(.hwpx) 저장 |
+| 판례 전문(축약 해제) | `get_decision_text(..., full=true)` |
 
 ---
 
-## 도구 구조 (9개)
+## 도구 구조 (10개)
 
-v4.4.0은 9개 도구만 노출합니다 (컨텍스트 52% 감축). 기존 `chain_*` 8개는 `legal_research`의 `task`로, 킬러피처 4개는 `legal_analysis`의 `mode`로 통합. 나머지 전문 도구는 `discover_tools` → `execute_tool`로 접근하며, 기존 도구명 직접 호출도 하위호환으로 계속 동작합니다.
+노출 도구는 10개입니다. `chain_*` 8개는 `legal_research`의 `task`로, 분석 기능 5개는 `legal_analysis`의 `mode`로 묶었습니다. 나머지 전문 도구는 `discover_tools` → `execute_tool`로 쓰며, 기존 도구명 직접 호출도 하위 호환으로 동작합니다. 모든 노출 도구는 조회 전용입니다.
 
 | 구분 | 도구 | 설명 |
 |------|------|------|
-| **리서치** (1) | `legal_research` | 다단계 법령 리서치 — `task` 8종 선택 (아래 표) |
-| **정밀분석** (1) | `legal_analysis` | 검증·분석 — `mode` 4종 선택 (아래 표) |
+| **리서치** (1) | `legal_research` | 다단계 법령 리서치: `task` 8종 (아래 표) |
+| **정밀분석** (1) | `legal_analysis` | 검증·분석·대비표: `mode` 5종 (아래 표) |
 | **법령** (3) | `search_law` | 법령 검색 → lawId, MST 획득 |
-| | `get_law_text` | 조문 전문 조회 |
-| | `get_annexes` | 별표/서식 조회 (금액표·요율표·별지서식) |
-| **통합** (2) | `search_decisions` | **17개 도메인** 통합 검색 (판례·헌재·조세심판·공정위·노동위·관세·해석례·행심·개인정보위·권익위·소청심사·학칙·공사공단·공공기관·조약·영문법령) |
-| | `get_decision_text` | **17개 도메인** 전문 조회 |
-| **메타** (2) | `discover_tools` | 전문 도구 검색 (용어·별표·이력·비교 등) |
-| | `execute_tool` | 전문 도구 프록시 실행 |
+| | `get_law_text` | 조문 전문 조회(`jo="부칙"`으로 부칙) |
+| | `get_annexes` | 별표·서식 조회(금액표·요율표·별지서식, `date`로 그날 시행 버전의 별표) |
+| **자치법규** (1) | `ordinance_radar` | 조례 정비 레이더: 근거 상위법 개정 자동 대조 |
+| **통합** (2) | `search_decisions` | **23개 도메인** 통합 검색(판례·헌재·조세심판·관세·국세청·고용노동부·행정안전부 해석·중앙부처 1차 해석(39개 부처)·공정위·노동위·산재보험재심사·고용보험심사·해석례·행심·개인정보위·권익위·소청심사·학칙·공사공단·공공기관·조약·영문법령) |
+| | `get_decision_text` | **23개 도메인** 전문 조회 |
+| **메타** (2) | `discover_tools` | 전문 도구 검색(용어·별표·이력·비교 등) |
+| | `execute_tool` | 전문 도구 실행 |
 
-### `legal_research` task 8종 (구 chain_*)
+### `legal_research` task 8종 (옛 chain_*)
 
 | task | 설명 | 시나리오 확장 |
 |------|------|-------------|
-| `full_research` (기본) | 종합 리서치 (AI검색→법령→판례→해석) | `customs`: 관세·통관 종합 / `action_plan`: 이럴 땐 이렇게, 5단계 안내 |
-| `law_system` | 법체계 분석 (3단비교, 위임구조) | `delegation`: 위임입법 감시 / `impact`: 영향도 분석 |
-| `action_basis` | 처분 근거 확인 (허가·인가·처분) | `penalty`: 처분·벌칙 기준 종합 |
-| `dispute_prep` | 쟁송 대비 (불복·소송·심판) | `domain`: tax/labor/privacy/competition |
-| `amendment_track` | 개정 추적 (신구대조, 연혁) | `timeline`: 시계열 타임라인 / `time_travel`: 두 시점 자동 diff |
-| `ordinance_compare` | 조례 비교 (상위법→전국 조례) | `compliance`: 상위법 적합성 검증 |
+| `full_research` (기본) | 종합 리서치(AI 검색 → 법령 → 판례 → 해석) | `customs`: 관세·통관 종합 / `action_plan`: 5단계 안내 |
+| `law_system` | 법체계 분석(3단 비교, 위임 구조) | `delegation`: 위임입법 감시 / `impact`: 영향도 분석 |
+| `action_basis` | 처분 근거 확인(허가·인가·처분) | `penalty`: 처분·벌칙 기준 종합 |
+| `dispute_prep` | 쟁송 대비(불복·소송·심판) | `domain`: tax/labor/privacy/competition |
+| `amendment_track` | 개정 추적(신구 대조, 연혁) | `timeline`: 시계열 타임라인 / `time_travel`: 두 시점 자동 비교(`date`: 그날 개정 전후) |
+| `ordinance_compare` | 조례 비교(상위법 → 전국 조례) | `compliance`: 상위법 적합성 검증 |
 | `procedure_detail` | 절차·비용·서식 안내 | `manual`: 공무원 처리 매뉴얼 |
-| `document_review` | 계약서·약관 리스크 분석 (`text` 필수) | — |
+| `document_review` | 계약서·약관 리스크 분석(`text` 필수) | 없음 |
 
-### `legal_analysis` mode 4종 (구 킬러피처)
+### `legal_analysis` mode 5종
 
 | mode | 설명 | 필수 파라미터 |
 |------|------|-------------|
-| `verify_citations` | LLM 환각 방지 — 인용 조문 실존 여부 일괄 검증 (v3.5) | `text` |
-| `cite_check` | 판례 생사 확인 — 후속 인용 역추적 + 변경·폐기 감지, 한국형 Citator (v4.3) | `caseNumber` |
-| `applicable_law` | 행위시법 판단 — 시점 적용 버전 + 부칙 경과규정 발췌 (v4.3) | `lawName`, `date` |
-| `impact_map` | 조문 영향 그래프 — 인용 판례·해석·자치법규 역방향 탐색 + mermaid (v4.0) | `lawName`, `jo` |
+| `verify_citations` | LLM 환각 방지: 인용 조문·별표·서식·판례 실존, 조문·별표 제목 일치, 삭제 조문·별표, 인용 문장의 형량·금액이 조문과 맞는지 검증 | `text` |
+| `cite_check` | 판례 생사 확인: 후속 인용 역추적 + 변경·폐기 감지(한국형 Citator) | `caseNumber` |
+| `applicable_law` | 행위시법 판단: 시점 적용 버전 + 부칙 경과규정 발췌. 옛 법령명·행정규칙(고시)도 | `lawName`, `date` |
+| `impact_map` | 조문 영향 그래프: 인용 판례·해석·자치법규 역방향 탐색 + mermaid | `lawName`, `jo` |
+| `amendment_table` | 신·구조문대비표: 개정 조문 → 현행 자동 대조, 로컬 실행은 한글(.hwpx) 저장 | `lawName`, `amendments` |
 
-전체 도구 상세는 [docs/API.md](docs/API.md) 참조.
+전체 도구 상세는 [docs/API.md](docs/API.md)에 있습니다.
+
+### 주요 특징
+
+- **42개 API → 10개 도구**: 법령, 판례, 행정규칙, 자치법규, 헌재 결정, 조세심판, 관세 해석, 국세청 해석례, 조약, 학칙·공단·공공기관 규정, 법령용어
+- **MCP + CLI**: AI 앱과 터미널에서 같은 도구를 씁니다
+- **법률 도메인 처리**: 약칭 자동 인식(`화관법` → `화학물질관리법`), 조문 번호 변환(`제38조` ↔ `003800`), 3단 위임 구조 시각화
+- **현행성 안내**: 검색 결과에 `[현행]`/`⚠️[연혁-과거버전]` 표시, 시행예정 개정·제명 변경을 함께 보여 주고, 폐지 법령은 폐지 사유와 후속 통합 규정을 안내
+- **과거 시점 그대로**: 법령ID로 버전을 이어 법령명이 바뀌기 전 시절까지 조회
+- **실패를 「없음」으로 답하지 않음**: 조회 실패·점검 페이지·예산 초과는 `[NOT_FOUND]` 등 명시 표시로 구분. 끝까지 확인하지 못한 사건번호 조회는 `[UNCONFIRMED]` 로 표시해 부존재와 가른다
+- **별표·별지서식 본문 추출**: HWPX·HWP·PDF·XLSX·DOCX를 자동 변환([kordoc](https://github.com/chrisryugj/kordoc) 엔진)
+- **8개 체인 + 9개 시나리오**: 기본 체인에 상황별 확장 분석 자동 추가(과태료 감경, 관세 통관, 위임입법 감시 등)
+- **캐시**: 검색 1시간, 조문 24시간
 
 ---
 
-## 주요 특징
+## 공개 서버
 
-- **42개 API → 9개 도구** — 법령, 판례, 행정규칙, 자치법규, 헌재결정, 조세심판, 관세해석, 국세청 해석례, 조약, 학칙/공단/공공기관 규정, 법령용어
-- **MCP + CLI** — Claude Desktop에서도, 터미널에서도 같은 도구 사용
-- **법률 도메인 특화** — 약칭 자동 인식(`화관법` → `화학물질관리법`), 조문번호 변환(`제38조` ↔ `003800`), 3단 위임 구조 시각화
-- **별표/별지서식 본문 추출** — HWPX·HWP·PDF·XLSX·DOCX 자동 변환 ([kordoc](https://github.com/chrisryugj/kordoc) 엔진)
-- **8개 체인 + 7개 시나리오** — 기본 체인에 상황별 확장 분석 자동 추가 (과태료 감경, 관세 통관, 위임입법 감시 등)
-- **17개 도메인 통합 검색** — `search_decisions` 하나로 판례·헌재·조세심판·공정위·노동위 등 즉시 접근
-- **캐시** — 검색 1시간, 조문 24시간 TTL
-- **원격 엔드포인트** — 설치 없이 `https://korean-law-mcp.fly.dev/mcp`로 바로 사용
+`https://mcp.gomdori.app/law`는 설치 없이 쓰는 공개 서버입니다.
+
+- **이용량**: 하루 평균 약 165만 건의 MCP 요청(MCP 5종 합계, 2026. 11. 2.~10. 9일 실측). 요청 수는 연결 과정 요청을 포함하며 이용자 수나 질문 수와 다릅니다.
+- **위치**: 2026. 11. 16.부터 국내 공공 클라우드에서 동작합니다. 옛 주소 `korean-law-mcp.fly.dev/mcp`는 2026. 11. 17.부터 새 주소 안내만 돌려줍니다.
+- **한도**: 키 없이 쓰면 공용 한도(분당·하루)를 거치고, 본인 키를 넣으면 본인 한도로 조회합니다.
+- **정책**: [개인정보처리방침](https://pubax.org/law/privacy/) · [이용약관](https://pubax.org/law/terms/)
 
 ---
+
+## 최근 업데이트
+
+현재 버전 **v4.15.64**. 수치는 모두 [CHANGELOG](CHANGELOG.md)의 실측 기록에서 옮겼습니다.
+
+| 버전 | 바뀐 점 | 변화 |
+|------|---------|------|
+| 4.15.64 | 날짜를 정해 찾은 판례·조세심판·관세 해석·조약 검색이 0건이면, 날짜 조건 때문일 수 있다는 것과 그 조건만 빼고 다시 찾는 법을 알립니다. | 날짜 조건을 알리는 검색 도구 **4개 중 0개 → 4개** |
+| 4.15.63 | 법제처가 접속을 제한하며 자료 대신 안내 페이지를 줄 때 "판례 없음"으로 답하지 않고 조회 실패(`[UPSTREAM_NO_DATA]`)로 알립니다. 법제처에 접속되지 않는 동안에는 호출마다 40초 넘게 기다리지 않고 바로 알립니다. | 안내 페이지를 받은 조회 29가지 중 "없음" **27 → 0** · 접속이 막힌 동안 셋째 호출의 응답 **45.0초 → 0.0초** |
+| 4.15.62 | 검색어에 가운뎃점(·)이 들어도 자치법규·판례·해석례·위원회 결정·별표·용어·조약을 찾습니다(법제처 검색이 이 글자에 0건을 주어 "없음"으로 답하던 것). `verify_citations` 가 조례·규칙과 훈령·예규·고시 인용을 그 규정 본문과 대조하고, 별표·서식 인용을 그 법령의 별표 목록과 대조합니다. 긴 법령명을 앞에서 자르지 않습니다. | 가운뎃점이 든 도구 호출 13가지 중 "없음" **12 → 1** · 실제 조례·규칙 40건의 제1조: ✗ 31·⚠ 9 → **✓ 40** · 현행 법령 5,655개의 `「이름」 제1조` 판정 **4,633 → 5,655** · 평가 정답표의 별표 인용 13건: 못 읽음 → **✓ 10·⚠ 3** |
+| 4.15.61 | `verify_citations` 가 조 제목을 글자로 대조합니다: 띄어쓰기·가운뎃점만 다르면 일치, 줄이거나 조사를 뺀 제목은 ⚠ `[TITLE_PARTIAL]`, 실제 제목에 없는 글이 든 제목은 ✗. 조 번호 바로 뒤 제목 괄호에 항을 이어 쓴 인용("제21조(처분의 통지)제1항")도 조 제목과 대조하고, 삭제된 항·호는 ✗ `[DELETED]`, 폐지된 「예산회계법」 은 ⌛ 폐지로 냅니다. 글에 나온 법률이 하나뿐이면 "법"·"영"·"시행령" 줄임말을 그 법률·시행령으로 읽습니다. | 법령 맞춤 평가 89개 부분(실제 법제처 응답), "작성 뒤 개정" 12건을 뺀 어긋남 52건: ✗·⌛ 표시 **36 → 45건**, ⚠ 제목 일부 7건을 더해 **52건 모두 표시** · 맞는 인용을 어긋남으로 낸 것 **0 → 0** · "법령명 추출 실패" **118 → 90줄** |
+| 4.15.60 | `verify_citations` 가 조건을 적은 메모 괄호("(해당하는 경우에만)")와 죄명 괄호("(의사낙태죄)")를 조 제목과 다르다고 하지 않고, 괄호 없는 조 제목을 끼운 나열("제12조 비밀보장, 제15조")도 앞 인용의 법령명으로 판정합니다. 법령명 앞에 문장 낱말이 길게 붙은 인용은 짧은 후보부터 검색해 법제처 조회를 덜 씁니다. | 조회 한도에 걸리던 해석례 인용 6건: 조회 **47 → 12번** · 맞는 인용을 어긋남으로 낸 줄(평가 d045·d063) **2 → 0** |
+| 4.15.59 | `verify_citations` 가 표 칸 첫머리 인용(같은 행 앞 칸의 법령명), 정의 괄호·조 제목 괄호 뒤 인용, "같은 영"·"같은 조 제2항"·"같은 항 제5호" 를 읽고, "같은 법" 이 조 번호 없이 낫표로만 든 법률을 가리키면 그 법률로 읽습니다. 항·호 뒤 풀이 괄호를 조 제목과 다르다고 하지 않고, 옛 이율 "연 5푼" 을 5퍼센트로 읽습니다. `get_penalties` 는 "제44조의2부터 제44조의4까지" 같은 가지번호 범위를 펼치고 다른 법의 범위를 뺍니다. | 법령 맞춤 평가 답을 같은 89개 부분으로 다시 나눈 대조: "법령명 추출 실패" **186 → 119줄** · 정답 인용 588개 중 법령명·조·항·호가 맞는 답 **486 → 528개** |
+| 4.15.58 | `search_decisions` 가 첫 쪽에서 법제처가 0건이라고 분명히 답한 검색에만 결과 메타데이터 `_meta.emptyConfirmed: true` 를 붙입니다. 응답·파싱 실패나 뒤쪽 페이지의 0건과 구분할 수 있습니다. 본문 텍스트는 그대로입니다. | 확인된 0건 신호: 없음 → **판례·해석례·헌재·조세심판·행정심판 등 7갈래** |
+| 4.15.57 | `verify_citations` 가 인용한 호까지 확인합니다(가지 호 "제15호의2" 포함). "제393조 및 제394조"처럼 나열한 조는 앞 인용의 법령명으로 판정하고, 같은 조의 "제1항 및 제2항"도 검사합니다. 키 인증 실패 응답을 "해당 조문 없음"으로 판정하지 않습니다. | 없는 호 6건: **VERIFIED → ✗ 6건** · 나열 둘째 조: ⚠ 법령명 추출 실패 → **판정** |
+| 4.15.56 | 판례·헌재결정례 사건번호 검색에서 요청한 쪽과 다른 쪽이 오면 그 응답을 확인 건수에 넣지 않고, 검색이 끝나지 않았다고 알립니다. 같은 page 를 다시 조회하라고 안내합니다. | 2쪽 요청에 1쪽 반복: `complete: true`·`[NOT_FOUND]` → **`complete: false`·`pageMismatch`** |
+| 4.15.55 | 다른 도구가 부르는 검색·용어·별표 조회가 실행 예산 소진·취소를 "찾지 못했습니다"로 바꾸지 않고 그대로 알립니다. 조를 고르는 `jo` 에 "제10조의2 제1항"처럼 항이 붙어도 그 조로 거르고, 조로 읽지 못하는 입력은 전체를 보여주지 않고 오류로 알립니다. 안티봇 우회 뒤 받은 503·404 도 재시도합니다 | "제10조의2 제1항" 지목: 조 필터 무시(전체) → **제10조의2만** |
+| 4.15.54 | 조례 대조·인용 검증에서 조례 시행규칙을 인용한 뒤의 "같은 법"이 앞의 법률을 가리킵니다. 앞에 법률이 없으면 "undefined 시행령"을 만들지 않습니다. 신·구조문대비표는 조사 앞뒤 공백을 양쪽에서 따로 지킵니다 | "같은 법 시행령 제8조": "…조례 시행령" → **"주차장법 시행령"** |
+| 4.15.53 | 서버 키 폴백의 클라이언트별 하루 몫이 첫 요청·하루가 지난 뒤 배치에도 걸립니다. 기다려도 통과할 수 없는 큰 배치는 재시도 시각 대신 나눠 보내라고 안내합니다. ㉑~㊿ 항을 벌칙 대조·행위시법·조례 대조가 항 번호로 읽고, 가운뎃점 표기만 다른 폐지 법령 이름도 찾습니다 | "제116조제㉑항" 의무 조문: 제0항 → **제21항** |
+| 4.15.52 | 판례 생사 확인(`cite_check`)은 끝자리가 빠진 사건번호에 이웃 판례를 대신 추적하지 않고 `[NOT_FOUND]` 로 멈춥니다. 앞부분이 같은 후보는 그대로 다시 부를 호출로만 안내합니다. 인용 검증은 응답 쪽 번호가 요청과 다르면 실존을 확정하지 않고 미확인으로 남깁니다 | "2013다6138": 이웃 판례 2013다61381 추적 → **`[NOT_FOUND]` + 재조회 안내** |
+| 4.15.51 | 97헌바26 같은 헌재 사건번호를 판례 본문 조회·판례 생사 확인이 헌재결정례에서 찾습니다. 헌재 사건번호 조회는 사건번호순으로 묻고, 후보를 다 보지 못하면 없다고 하지 않고 `[UNCONFIRMED]` 로 알립니다 | 실존 헌재 결정 8건: 판례 본문 조회 0건 → **8건** |
+| 4.15.50 | "대법원 4287민상77 판결"처럼 단기 연도·옛 사건부호를 쓴 인용과 "96누4671" 같은 2자리 연도 사건번호도 검증·검색 보정에서 읽습니다. 사건번호 검색은 앞부분만 같은 후보가 첫 쪽을 채워도 다음 쪽까지 확인합니다 | 정확 일치가 2쪽에 있을 때: 0건 → **1건** |
+| 4.15.49 | "제3조의2제1항"처럼 가지번호 뒤에 항이 와도 제3조의2로 조회합니다. 판례 연도는 한국 시간으로 판정하고, 긴 응답은 소수점에서 자르지 않습니다 | "제3조의2제1항": 제3조 조회 → **제3조의2 조회** |
+| 4.15.48 | 법제처 API 가 `Retry-After` 를 초 대신 날짜("Wed, 21 Oct 2015 07:28:00 GMT")로 보내도 그 시각까지 기다렸다가 다시 요청합니다. 대기는 지금처럼 30초를 넘지 않습니다 | 날짜 꼴 `Retry-After`: 0.3~0.45초 만에 재요청 → **그 시각까지 대기(30초 상한)** |
+| 4.15.47 | 현행 조문 조회에는 법령ID를 안내합니다. 같은 법령일련번호에 시행일이 여럿일 때 시행 예정본을 현행본으로 잘못 읽는 문제를 줄였습니다. |
+| 4.15.46 | OpenAI 제출용 `/law/openai`에서 법령과 판례 조회 등 28개 기능을 개별 도구로 제공합니다. 기존 `/law`는 그대로 사용할 수 있습니다. |
+| 4.15.45 | 인용 검증이 인용문의 소수("1.5배")를 소수점에서 잘라 수량을 못 견주던 것과, 날짜("2025년 3월 2일")를 형량으로 읽어 맞는 인용을 경고하던 것을 고쳤습니다 | 제보 재현 오판 3건(소수 2·날짜 1) → **3건 모두 바르게 판정** |
+| 4.15.44 | 인용 검증이 분자에 자릿수 말이 붙은 분수("1천분의 1백")를 "1천분의 1"로 읽던 것을 고쳤습니다. 같은 비율을 다르다고 경고하고, 100배 다른 비율은 통과시키던 오판이 없어집니다 | 제보 재현 4건 중 오판 2건 → **4건 모두 바르게 판정** |
+| 4.15.43 | 인용 검증이 "3분의 2" 같은 분수를 비율로 읽어 인용 수량과 견줍니다. 원문 "3분의 2 이상"을 "2분의 1 이상"으로 옮겨도 통과하던 것을 경고하고, "100분의 50"을 "50퍼센트"로 옮긴 것은 같은 값으로 봅니다 | 분수 인용 오기 3건(재현 표): 통과·오탐 → **바르게 판정** |
+| 4.15.42 | 별표 파서 kordoc 을 4.25.41 로 올렸습니다. 큰 PDF 를 읽는 동안에도 쪽 사이에서 다른 일을 처리합니다. 배포 검사가 별표 파싱 자식 프로세스 파일이 패키지에 있는지 확인합니다 | 210쪽 PDF 가장 긴 멈춤 3,419ms → **101ms** |
+| 4.15.41 | 별표 파서 kordoc 을 4.25.40 으로 올렸습니다. 실제 별표 231건을 두 판으로 견주어 본문 글자가 같은 것을 확인했습니다 | 별표 231건 파싱 5.8초 → **3.9초** · 본문 51만 7천 자 중 차이 4자 |
+| 4.15.40 | 별표 파일 파싱을 따로 띄운 프로세스에서 하고 끝나면 내립니다. 큰 별표 한 건에 서버 메모리가 수백MB씩 늘어 운영 서버가 메모리 한도로 재시작하던 원인입니다. 인용 검증은 "1억 5천만원"과 "150,000,000원"을 같은 금액으로 봅니다 | 같은 PDF 두 번 파싱 뒤 서버 메모리 539MB → **45MB** |
+| 4.15.39 | 요청 하나가 서버 메모리를 크게 올리면 어느 도구였는지 한 줄 기록을 남깁니다(인자 값은 남기지 않음). 운영 서버가 메모리 한도로 재시작하는 원인을 찾기 위한 기록입니다 | 기록 문턱 64MB(`MCP_HEAVY_RSS_MB`) |
+
+이전 버전 전체 내역은 [CHANGELOG.md](CHANGELOG.md)에 있습니다. 대표 이정표:
+
+- **v4.15.16**: 신·구조문대비표 작성, 처음 보는 100개 법령 433조문에서 공식 대비표와 완전 일치 **67.7%**(구조 불일치 3.9%)
+- **v4.14.1**: 조문 1개 조회 3.1초 → 0.24초(13배), 인용 15건 검증 ✓0 → ✓15
+- **v4.13.0**: 준법 등록부 감시 `search_law` 98회 호출 → `search_law_bulk` 1~2회
+- **v4.4.0**: 노출 도구 19개 → 9개, 도구 목록 컨텍스트 약 15.1KB → 약 7.2KB(52% 감축)
+- **v3.4.0**: 판례·헌재·행심 응답 토큰 평균 74% 감축
+
+---
+
+## 왜 만들었나
+
+대한민국에는 **1,600개 이상의 현행 법률**, **10,000개 이상의 행정규칙**, 그리고 대법원·헌법재판소·조세심판원·관세청까지 이어지는 방대한 판례 체계가 있습니다. 모두 [법제처](https://www.law.go.kr) 한 사이트에 있지만, 프로그램에서 쓰기는 어렵습니다.
+
+이 프로젝트는 그 법령 체계 전체를 **10개 도구**로 감싸 AI 어시스턴트나 스크립트가 바로 부를 수 있게 합니다. 법제처를 수백 번 손으로 검색하다 지친 공무원이 만들었습니다.
+
+## 자주 묻는 질문
+
+**Q. Claude·ChatGPT에서 한국 법령·판례를 검색하려면?**
+이 MCP 서버를 연결합니다. Claude.ai는 커넥터 주소 `https://mcp.gomdori.app/law?oc=본인키`를 넣으면 되고, 그 밖의 앱은 [설치 및 사용법](#설치-및-사용법)의 표를 보세요. ChatGPT는 [연결 영상](https://youtu.be/-qMk-ajW-GQ)을 따르면 됩니다.
+
+**Q. 무료인가요?**
+MIT 라이선스 오픈소스입니다. 필요한 법제처 Open API 인증키도 무료로 발급됩니다([0단계](#0단계-api-키-발급-무료-1분)).
+
+**Q. AI가 지어낸 조문·판례를 걸러낼 수 있나요?**
+`legal_analysis(mode="verify_citations")`가 답변 속 법령 조문과 판례 번호를 법제처 원문과 대조해 실존 여부와 내용 일치를 확인합니다. 판례가 아직 유효한지는 `mode="cite_check"`로 봅니다.
+
+**Q. 어디까지 조회되나요?**
+법령, 판례, 행정규칙, 자치법규(조례·규칙), 조약, 법령해석례(국세청 포함)와 별표·서식입니다. 과거 시점 법령과 폐지 법령의 후속 규정도 찾습니다.
 
 ## 문서
 
-- [docs/API.md](docs/API.md) — 도구 레퍼런스
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 시스템 설계
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — 개발 가이드
+- [docs/API.md](docs/API.md): 도구 레퍼런스
+- [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md): 직접 운영·사내망 설정(HTTP 호출, 인증서·프록시, Docker, 환경 변수)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): 시스템 설계
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): 개발 가이드
+- [CHANGELOG.md](CHANGELOG.md): 버전별 변경 내역
+
+## 영상
+
+만든 사람 채널 [딴짓하는 류주임](https://www.youtube.com/@chris_gomdori)
+
+- [AI가 법령 원문으로 답하게: 국가법령정보 MCP](https://youtu.be/gmkuOqIV3dc)
+- [Claude에 국가법령정보 MCP 연결하기](https://youtu.be/KaUKLOH7290)
+- [ChatGPT에 국가법령정보 MCP 연결하기](https://youtu.be/-qMk-ajW-GQ)
+- [클로드(Claude)에 국가법령정보 MCP 연결하기, 주소 하나](https://youtu.be/wJXQFv9w20U)
+- [Codex에 법령·통계·한글 문서 MCP 연결하기](https://youtu.be/12V5HomyZf8)
+- [조례에서 꼭 해야 하는 일 6개, 법제처 원문으로 1분 11초](https://youtu.be/Dg_25wDoUVU)
+- [법령 개정안 신구조문대비표, 한글 파일로 만들기](https://youtu.be/7OOmmcaJTJA)
+
+다른 분들이 만든 영상(2026. 12. 18. 유튜브 검색 기준, 설명란에 이 저장소 주소가 있는 영상)
+
+- 코드깎는노인: [나만의 인공지능 AI 변호사를 가져보세요](https://youtu.be/GX0qaErlZuY)
+- 사짜들의 AI: [회계·공시·법령 MCP 3종 연결하기 | 회계위키·OpenDart·KoreanLaw](https://youtu.be/y8TPy7E1YjU)
+- AI싱크클럽: [내용증명 작성, 클로드로 더 이상 고민하지 마세요 | Claude x Korean Law MCP 실전](https://youtu.be/z-cxE0yus4g)
+- 최건TV: [국가법령정보 MCP 완벽 정리: 클로드·챗GPT 연결법](https://youtu.be/-8mCaV99hB8)
+- 고상철TV: [클로드에 한국 법령 MCP 연결하기 (법제처 인증키부터)](https://youtu.be/H7AdwBYwxzw)
+- 고상철TV: [챗GPT에 한국 법령 MCP 연결하기 (플러그인·인증 없음 설정)](https://youtu.be/7uKEb6teDlQ)
+- 고상철TV: [바뀐 법, AI에게 30초 만에 확인하세요 | 법령 MCP 개정 비교편](https://youtu.be/JNbCL0Z1lhE)
+- Janmin: [클로드에 법령 MCP 연결하기 | Korean-Law MCP 설치 튜토리얼 (웹·앱·Claude Code)](https://youtu.be/aJdma3_COqU)
+- 강성희: [법제처 MCP 클로드 연결법 | 조례 별표 감면 기준, AI로 찾고 원문 대조까지](https://youtu.be/8u79eTGKg7g)
+- 영리치 TV: [AI가 법 조문을 지어낸다면? 한국법령 MCP 클로드·챗GPT 한 번에 연결하기](https://youtu.be/NGiJTsIDsEs)
+- 코중사: [공인중개사 분쟁 상황에 쓰는 법령 MCP 세팅](https://youtu.be/VQLb2deNa_I)
+- LOADING_: [[Product Review] korean-law-mcp](https://youtu.be/IuRiks_ETX4)
+
+빠진 영상이 있으면 이슈로 알려 주세요.
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=chrisryugj%2Fkorean-law-mcp&type=timeline&legend=bottom-right">
+<a href="https://star-history.dera.page/#chrisryugj/korean-law-mcp&type=timeline&legend=bottom-right">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=chrisryugj/korean-law-mcp&type=timeline&theme=dark&legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=chrisryugj/korean-law-mcp&type=timeline&legend=top-left" />
-    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=chrisryugj/korean-law-mcp&type=timeline&legend=top-left" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=chrisryugj/korean-law-mcp&type=timeline&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=chrisryugj/korean-law-mcp&type=timeline&legend=top-left" />
+    <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=chrisryugj/korean-law-mcp&type=timeline&legend=top-left" />
   </picture>
 </a>
+
+## 데이터 출처
+
+법령·판례·행정규칙·자치법규·조약·해석례 본문은 **법제처 국가법령정보센터 OPEN API**(https://open.law.go.kr/)에서 조회합니다. 국세청 해석례는 국세법령정보시스템을 씁니다.
+
+법적 효력이 필요한 판단에는 반드시 국가법령정보센터 원문을 확인하세요. 이 도구는 조회 결과를 가공·요약할 수 있습니다.
+
+API 인증키(`LAW_OC`)는 법제처에서 **각자 발급**받아야 하며, 발급받은 본인만 쓸 수 있습니다.
 
 ## 라이선스
 
 [MIT](./LICENSE)
+
+제3자 구현 참조 및 데이터 출처 고지는 [NOTICE](./NOTICE)를 참조하세요.
 
 ---
 

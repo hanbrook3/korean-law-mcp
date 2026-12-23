@@ -3,6 +3,7 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { parseAdminAppealXML as parseAdminAppealXMLShared } from "../lib/xml-parser.js"
 import { truncateResponse } from "../lib/schemas.js"
 import { formatToolError, noResultHint } from "../lib/errors.js"
+import { decisionFields } from "../lib/decision-fields.js"
 import { compactBody, stripRepeatedSummary } from "../lib/decision-compact.js"
 
 // Administrative appeal decision search tool - Search for administrative tribunal rulings
@@ -43,7 +44,7 @@ export async function searchAdminAppeals(
     const appeals = result.items;
 
     if (totalCount === 0) {
-      return noResultHint(args.query || "", "행정심판")
+      return noResultHint(args.query || "", "행정심판", result.emptyConfirmed && (args.page || 1) === 1)
     }
 
     let output = `행정심판례 검색 결과 (총 ${totalCount}건, ${currentPage}페이지):\n\n`;
@@ -110,7 +111,7 @@ export async function getAdminAppealText(
       throw new Error("행정심판례를 찾을 수 없거나 응답 형식이 올바르지 않습니다.");
     }
 
-    const appeal = data.DeccService || data.행정심판례 || data.PrecService;
+    const appeal = decisionFields(data.DeccService || data.행정심판례 || data.PrecService);
 
     let output = `=== ${appeal.사건명 || "행정심판례"} ===\n\n`;
 
