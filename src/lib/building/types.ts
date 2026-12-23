@@ -62,6 +62,8 @@ export interface BuildingTopic {
   adminRules?: readonly AdminRuleRef[]
   /** 해석례·질의회신·판례 검색어. 앞엣것이 0건이면 다음 말로 한 번 더 찾는다 */
   search: readonly [string, ...string[]]
+  /** 판례·행정심판은 사건명으로 고르므로 검색어가 다를 때만 따로 적는다 */
+  caseSearch?: readonly [string, ...string[]]
   ministries?: readonly Ministry[]
   /** 판정에 필요한 사업 정보 */
   needs: readonly string[]

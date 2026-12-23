@@ -30,6 +30,12 @@ export function regionLevels(region: string): RegionLevel[] {
   return [words]
 }
 
+/** 시·도 없이 적으면 어느 곳인지 알 수 없는 이름. "광주시"는 광주광역시를 줄여 부르는 말이기도 하다 */
+export function ambiguousRegion(levels: readonly RegionLevel[]): string | undefined {
+  const only = levels.length === 1 && levels[0].length === 1 ? levels[0][0] : undefined
+  return only === "광주시" ? "광주광역시, 경기도 광주시" : undefined
+}
+
 /** 지자체기관명이 그 단계의 지자체인가. 시·도만 준 단계에 그 아래 시군구가 걸리지 않게 한다 */
 export function orgMatches(org: string, level: RegionLevel): boolean {
   const parts = org.trim().split(/\s+/)

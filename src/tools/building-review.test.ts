@@ -71,6 +71,20 @@ describe("review_building_code", () => {
     expect(down).toMatch(/법제처 법령해석례: ❌ 조회 실패/)
     expect(down).not.toContain("○ 검색 0건")
   })
+  it("제목이 맞는 해석례는 목록으로, 엉뚱한 것만 나오면 확인필요로 적는다", async () => {
+    const expc = (title: string) => async (p: { target: string }) => p.target === "expc"
+      ? `<Expc><totalCnt>1</totalCnt><page>1</page><expc id="1"><법령해석례일련번호>7</법령해석례일련번호><안건명>${title}</안건명><안건번호>11-0475</안건번호></expc></Expc>`
+      : "<Expc><totalCnt>0</totalCnt><page>1</page></Expc>"
+    const good = await run(client({ fetchApi: expc("정북방향 높이 제한(「건축법」 제61조 관련)") }).api, { query: "정북일조" })
+    expect(good).toMatch(/법제처 법령해석례 — 검색어 '일조 높이 제한': 📄 목록 확보/)
+    const far = await run(client({ fetchApi: expc("숲길 조성(「산림보호법」 제21조 관련)") }).api, { query: "정북일조" })
+    expect(far).toMatch(/법제처 법령해석례: ⚠️ 확인필요/)
+    expect(far).not.toContain("숲길 조성")
+  })
+  it("광주시라고만 하면 조례를 고르지 않고 되묻는다", async () => {
+    const text = await run(client().api, { query: "정북일조", region: "광주시" })
+    expect(text).toContain("광주광역시, 경기도 광주시")
+  })
   it("위치가 없으면 조례를 확인필요로 둔다", async () => {
     expect(await run(client().api, { query: "정북일조" })).toMatch(/지자체 조례: ⚠️ 확인필요/)
   })

@@ -11,7 +11,7 @@ import { ALL_TOPICS, matchTopics, TOPIC_IDS } from "../lib/building/match.js"
 import { LEG_MARK, type Leg, type ReviewContext } from "../lib/building/leg.js"
 import { ordinanceLegs } from "../lib/building/ordinances.js"
 import { adminRuleLegs, decisionLegs } from "../lib/building/references.js"
-import { regionLevels } from "../lib/building/region.js"
+import { ambiguousRegion, regionLevels } from "../lib/building/region.js"
 import { statuteLegs } from "../lib/building/statutes.js"
 import type { BuildingTopic } from "../lib/building/types.js"
 import { todayKst } from "../lib/law-lineage.js"
@@ -43,8 +43,11 @@ function buildSections(ctx: ReviewContext, topic: BuildingTopic, region?: string
   const statutes = statuteLegs(ctx, topic.articles)
   const tier = (name: string) => statutes.filter(s => s.tier === name)
   const levels = region ? regionLevels(region) : []
+  const ambiguous = ambiguousRegion(levels)
   const ordinances = !topic.ordinances
     ? [fixed({ title: "지자체 조례", status: "check", text: "이 쟁점은 자동 조회할 조례를 정해 두지 않았다. 아래 상위법 원문에 '조례로 정하는'이 있으면 그 조례를 따로 찾는다" })]
+    : ambiguous
+      ? [fixed({ title: "지자체 조례", status: "check", text: `'${region}'만으로는 어느 지자체인지 알 수 없다: ${ambiguous}. region 에 시·도까지 적어 다시 조회한다` })]
     : levels.length > 0
       ? ordinanceLegs(ctx, levels, topic.ordinances)
       : [fixed({ title: "지자체 조례", status: "check", text: `${region ? `'${region}'에서 지자체 이름을 알아보지 못했다` : "대지 위치(region)가 없어 조회하지 않았다"}. 실제 적용값은 조례에 있으므로 시·도와 시·군·구를 넣어 다시 조회한다` })]
@@ -82,7 +85,7 @@ const RULES = [
   "▶ 답변 작성 규칙",
   "- 확인은 위 순서(지구단위계획 → 조례 → 시행규칙 → 시행령 → 법률)로 하고, 서로 어긋나면 위임 범위와 상위법을 함께 밝힌다",
   "- 원문은 그대로 인용하고 요약·해설은 따로 표시한다. 법령 사실과 주관적 의견을 나눈다",
-  "- ⚠️·❌ 항목은 '확인필요'로 적는다. 0건을 '사례 없음'으로 바꿔 쓰지 않는다",
+  "- 📄 항목은 제목만 본 것이다. ⚠️·❌ 항목은 '확인필요'로 적는다. 0건을 '사례 없음'으로 바꿔 쓰지 않는다",
   "- 해석례·판례는 본문을 연 것만 번호, 회신·선고일자, 요지와 함께 인용한다. 목록에 나온 것만으로 관련 있다고 하지 않는다",
 ].join("\n")
 

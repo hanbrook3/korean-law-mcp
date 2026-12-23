@@ -9,11 +9,15 @@ import { ministryLabel } from "../cgm-expc-ministries.js"
 import { nameKey } from "../law-search.js"
 import type { LooseToolResponse } from "../types.js"
 import { bodyOf, clip, guard, isNotFound, type Leg, type ReviewContext } from "./leg.js"
+import { pickRelevant, splitItems, type ListKind } from "./relevance.js"
 import type { AdminRuleRef, BuildingTopic } from "./types.js"
 
 const RULE_MAX = 3_000
 const LIST_MAX = 2_500
+/** 싣는 건수와, 관련된 것을 고르려고 받아 오는 건수 */
 const DISPLAY = 5
+const FETCH = 100
+const MAX_QUERIES = 3
 
 type Source = { title: string; work: () => Promise<Leg[]> }
 
@@ -35,36 +39,72 @@ export function adminRuleLegs(ctx: ReviewContext, refs: readonly AdminRuleRef[])
   }))
 }
 
-/** 목록 한 줄마다 붙는 상세링크는 상대 경로라 열리지 않는다 */
-const tidy = (text: string): string => text.split("\n").filter(l => !/^\s*(?:링크|상세링크)\s*:/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim()
+interface ListSpec {
+  title: string
+  kind: ListKind
+  queries: readonly string[]
+  open: string
+  search: (query: string) => Promise<LooseToolResponse>
+}
 
-function listLeg(ctx: ReviewContext, title: string, queries: readonly string[], open: string, search: (query: string) => Promise<LooseToolResponse>): Source {
+/** 제목이 쟁점과 맞는 것이 나올 때까지 검색어를 바꿔 본다. 끝내 없으면 받은 건수를 밝히고 확인필요로 둔다 */
+function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | undefined, spec: ListSpec): Source {
+  const { title, kind, open } = spec
+  const queries = [...new Set(spec.queries)].slice(0, MAX_QUERIES)
   return {
     title,
     work: () => guard(title, async () => {
-      for (const query of queries.slice(0, 2)) {
-        const r = await search(query)
+      const unrelated: string[] = []
+      let failure: string | undefined
+      for (const query of queries) {
+        const r = await spec.search(query)
         const text = bodyOf(r)
-        if (!r.isError) return { title: `${title} — 검색어 '${query}'`, status: "ok", text: `${clip(tidy(text), LIST_MAX, open)}\n본문: ${open}` }
-        if (!isNotFound(text)) return { title, status: "failed", text: clip(text, 400, open) }
+        if (r.isError) {
+          if (!isNotFound(text)) failure = text
+          continue
+        }
+        const { total, items } = splitItems(text)
+        const picked = pickRelevant(items, topic, kind, keyword)
+        if (picked.length === 0) {
+          unrelated.push(`'${query}' ${total}건`)
+          continue
+        }
+        const scope = total > items.length ? `총 ${total}건 가운데 앞 ${items.length}건을 봤고` : `총 ${total}건`
+        const head = `${scope}, 제목이 쟁점과 맞는 ${picked.length}건 중 ${Math.min(picked.length, DISPLAY)}건을 싣는다. 제목으로만 골랐으므로 본문을 열어 확인한다`
+        return { title: `${title} — 검색어 '${query}'`, status: "list", text: `${head}\n\n${clip(picked.slice(0, DISPLAY).join("\n\n"), LIST_MAX, open)}\n\n본문: ${open}` }
       }
-      return { title, status: "empty", text: `검색어: ${queries.slice(0, 2).join(", ")}. 이 검색어로 0건이라는 뜻이고 사례가 없다는 뜻이 아니다` }
+      if (failure) return { title, status: "failed", text: clip(failure, 400, open) }
+      if (unrelated.length > 0) {
+        return { title, status: "check", text: `검색에는 걸렸으나(${unrelated.join(", ")}) 제목만으로는 이 쟁점의 것을 가리지 못했다. keyword 에 다른 낱말을 넣어 다시 찾는다` }
+      }
+      return { title, status: "empty", text: `검색어: ${queries.join(", ")}. 이 검색어로 0건이라는 뜻이고 사례가 없다는 뜻이 아니다` }
     }),
   }
 }
 
 export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?: string): Source[] {
-  const queries = keyword ? [keyword, topic.search[0]] : topic.search
-  const base = { display: DISPLAY, page: 1, apiKey: ctx.apiKey }
+  const lead = keyword ? [keyword] : []
+  const queries = [...lead, ...topic.search]
+  const caseQueries = [...lead, ...(topic.caseSearch ?? topic.search)]
+  const base = { display: FETCH, page: 1, apiKey: ctx.apiKey }
+  const leg = (spec: ListSpec) => listLeg(ctx, topic, keyword, spec)
   return [
-    listLeg(ctx, "법제처 법령해석례", queries, 'get_decision_text(domain="interpretation", id=…)',
-      query => searchInterpretations(ctx.api, { ...base, query })),
-    ...(topic.ministries ?? ["molit"]).map(code =>
-      listLeg(ctx, `${ministryLabel(`${code}CgmExpc`)} 질의회신(1차 해석)`, queries, `get_decision_text(domain="ministry", id=…, options={ministry:"${code}"})`,
-        query => searchMinistryInterpretations(ctx.api, { ...base, query, ministry: code }))),
-    listLeg(ctx, "법원 판례", queries, 'get_decision_text(domain="precedent", id=…)',
-      query => searchPrecedents(ctx.api, { ...base, query, search: 2 })),
-    listLeg(ctx, "행정심판 재결례", queries, 'get_decision_text(domain="admin_appeal", id=…)',
-      query => searchAdminAppeals(ctx.api, { ...base, query })),
+    leg({
+      title: "법제처 법령해석례", kind: "interpretation", queries, open: 'get_decision_text(domain="interpretation", id=…)',
+      search: query => searchInterpretations(ctx.api, { ...base, query }),
+    }),
+    ...(topic.ministries ?? ["molit"]).map(code => leg({
+      title: `${ministryLabel(`${code}CgmExpc`)} 질의회신(1차 해석)`, kind: "ministry", queries,
+      open: `get_decision_text(domain="ministry", id=…, options={ministry:"${code}"})`,
+      search: query => searchMinistryInterpretations(ctx.api, { ...base, query, ministry: code }),
+    })),
+    leg({
+      title: "법원 판례", kind: "case", queries: caseQueries, open: 'get_decision_text(domain="precedent", id=…)',
+      search: query => searchPrecedents(ctx.api, { ...base, query, search: 2 }),
+    }),
+    leg({
+      title: "행정심판 재결례", kind: "case", queries: caseQueries, open: 'get_decision_text(domain="admin_appeal", id=…)',
+      search: query => searchAdminAppeals(ctx.api, { ...base, query }),
+    }),
   ]
 }

@@ -4,8 +4,8 @@ import type { LawApiClient } from "../api-client.js"
 import type { LooseToolResponse } from "../types.js"
 import { getRequestSignal, throwIfRequestCancelled } from "../session-state.js"
 
-/** ok 원문 확보 · check 받았으나 확인 필요 · empty 검색 0건 · failed 조회 실패 */
-export type LegStatus = "ok" | "check" | "empty" | "failed"
+/** ok 원문 확보 · list 목록만 확보(본문 전) · check 받았으나 확인 필요 · empty 검색 0건 · failed 조회 실패 */
+export type LegStatus = "ok" | "list" | "check" | "empty" | "failed"
 
 export interface Leg {
   title: string
@@ -14,7 +14,7 @@ export interface Leg {
 }
 
 export const LEG_MARK: Record<LegStatus, string> = {
-  ok: "✅ 원문 확보", check: "⚠️ 확인필요", empty: "○ 검색 0건", failed: "❌ 조회 실패(확인필요)",
+  ok: "✅ 원문 확보", list: "📄 목록 확보(본문 확인 전)", check: "⚠️ 확인필요", empty: "○ 검색 0건", failed: "❌ 조회 실패(확인필요)",
 }
 
 export interface ReviewContext {
