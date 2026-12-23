@@ -112,6 +112,12 @@ describe("제목으로 관련성 가리기", () => {
       item(3, "종교단체로부터 200m 초과 시 감면대상 부설주차장 해당 여부"),
     ], topic("landscape"), "case")).toEqual([])
   })
+  it("제목이 같으면 이 쟁점의 대표 해석례를 남긴다", () => {
+    const t = "부설주차장 설치기준의 강화 또는 완화 기준(「주차장법 시행령」 제6조 관련)"
+    const kept = pickRelevant([item(337035, t, "23-0695"), item(337019, t, "23-0484")], topic("parking"), "interpretation")
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toContain("23-0484")
+  })
   it("사용자가 준 검색어도 제목 대조에 쓴다", () => {
     expect(pickRelevant([item(1, "선룸 설치 가능 여부")], topic("area_calc"), "ministry", "선룸")).toHaveLength(1)
   })
@@ -195,10 +201,11 @@ describe("긴 별표에서 고르기", () => {
   // 편의증진법 시행령 별표 2의 짜임: 공동주택은 맨 뒤쪽 제4호에 있다
   const long = ["대상시설별 편의시설", "2. 공원", "편의시설 줄 ".repeat(400), "3. 공공건물 및 공중이용시설", ...Array.from({ length: 100 }, (_, i) => `편의시설 ${i} 근린생활시설의 승강기 기준`), "4. 공동주택 가. 일반 사항", "아파트는 승강기를 설치하여야 한다", "아파트 → 의무: 복도", "5. 삭제 <2006.1.19>", "6. 통신시설", "공중전화 편의시설 ".repeat(200)].join("\n")
   it("물은 용도의 부분을 통째로 싣고, 빠진 부분의 이름을 밝힌다", () => {
-    const { text, omitted } = focusExcerpt(long, ["편의시설"], useWords("아파트 편의시설"), 1_000)
+    const { text, omitted, cut } = focusExcerpt(long, ["편의시설"], useWords("아파트 편의시설"), 1_000)
     expect(text).toContain("4. 공동주택 가. 일반 사항\n아파트는 승강기를 설치하여야 한다\n아파트 → 의무: 복도")
     expect(text.length).toBeLessThanOrEqual(1_100)
     expect([text, ...omitted].join("\n")).toContain("6. 통신시설")
+    expect([...cut, ...omitted].join()).toContain("3. 공공건물")
     expect(omitted.join()).not.toContain("삭제")
   })
   it("용도마다 다른 부분을 고른다", () => {

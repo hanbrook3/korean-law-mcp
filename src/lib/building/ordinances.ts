@@ -85,9 +85,10 @@ export function pickArticles(all: readonly Article[], ref: OrdinanceRef, words: 
     const isCore = (a: Article) => CORE_ARTICLE_RE.test(a.title)
     return { how: "whole", articles: [...useful.filter(isCore), ...useful.filter(a => !isCore(a))] }
   }
+  const scan = broad ? KIND[ref.kind].broadWords ?? words : words
   const scored = live
-    .map((a, i) => ({ a, i, score: mentions(a.title, words) * TITLE_WEIGHT + mentions(a.text, words) }))
-    .filter(x => x.score > 0 && !/^(?:목적|정의)$/.test(nameKey(x.a.title)))
+    .map((a, i) => ({ a, i, score: mentions(a.title, scan) * TITLE_WEIGHT + mentions(a.text, scan) }))
+    .filter(x => x.score > 0 && !/^(?:목적|정의|.*책무)$/.test(nameKey(x.a.title)))
     .sort((x, y) => y.score - x.score || x.i - y.i)
   return { how: "body", articles: scored.map(x => x.a) }
 }

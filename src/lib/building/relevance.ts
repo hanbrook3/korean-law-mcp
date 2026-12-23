@@ -14,7 +14,7 @@ const BUILDING_CASE_RE = /건축|주택건설|사용승인|사용검사|용도�
 const MONEY_CASE_RE = /과세|납세|비과세|[가-힣]{2,}세(?:등|및|\s|[가-힣]{0,6}(?:부과|경정|환급|면제))|부담금|부과\s?대상|사건번호:\s*[가-힣]+-\d{4}-/
 
 /** 같은 "건축"이 들어도 기준 해석과 먼 사건: 사고 형사사건, 자격시험, 지방세 감면 */
-const FAR_CASE_RE = /치사|치상|자격시험|감면대상|고급오락장|과태료|웹사이트|문서위조|정보통신|예금|특수교육|특별교통수단|개발부담금/
+const FAR_CASE_RE = /치사|치상|자격시험|감면대상|고급오락장|과태료|웹사이트|문서위조|정보통신|예금|특수교육|특별교통수단|개발부담금|이주정착금|콜택시/
 
 /** 조문에 적힌 법령의 줄기 이름: "건축법 시행령" → "건축법" */
 function lawStems(topic: BuildingTopic): string[] {
@@ -49,8 +49,8 @@ const titleKey = (item: string): string => nameKey(item.split("\n")[0].replace(/
 export function pickRelevant(items: readonly string[], topic: BuildingTopic, kind: ListKind, keyword?: string): string[] {
   return items.map((item, i) => ({ item, i, score: scoreItem(item, topic, kind, keyword) }))
     .filter(x => x.score > 0)
-    // 같은 물음에 같은 답이 번호만 달리 두 번 실리는 일이 잦다
-    .filter((x, i, all) => all.findIndex(y => titleKey(y.item) === titleKey(x.item)) === i)
     .sort((a, b) => b.score - a.score || a.i - b.i)
+    // 같은 물음에 같은 답이 번호만 달리 두 번 실리는 일이 잦다. 점수가 높은 쪽을 남긴다
+    .filter((x, i, all) => all.findIndex(y => titleKey(y.item) === titleKey(x.item)) === i)
     .map(x => x.item)
 }

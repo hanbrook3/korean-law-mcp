@@ -52,23 +52,26 @@ export function excerpt(text: string, words: readonly string[], max: number, fir
  * "1. … 2. …"로 나뉜 긴 별표. 물은 용도의 부분을 통째로 먼저 싣고 남는 자리에 다른 부분을 추린다.
  * 싣지 못한 부분은 이름을 밝힌다
  */
-export function focusExcerpt(text: string, words: readonly string[], uses: readonly string[], max: number): { text: string; omitted: string[] } {
+export function focusExcerpt(text: string, words: readonly string[], uses: readonly string[], max: number): { text: string; omitted: string[]; cut: string[] } {
   const parts = text.trim().split(/\n(?=\d{1,2}\.\s)/)
-  if (parts.length < 3) return { text: excerpt(text, words, max, uses), omitted: [] }
+  if (parts.length < 3) return { text: excerpt(text, words, max, uses), omitted: [], cut: [] }
   const headOf = (part: string) => part.split("\n")[0].slice(0, 40)
   const rank = (part: string) => mentions(headOf(part), uses) > 0 ? 3 : mentions(part, uses) > 0 ? 2 : mentions(part, words) > 0 ? 1 : 0
   const order = parts.map((part, i) => ({ part, i, score: i === 0 ? 4 : rank(part) })).sort((a, b) => b.score - a.score || a.i - b.i)
   const out = new Map<number, string>()
+  const cut: string[] = []
   let left = max
   for (const { part, i, score } of order) {
     if (score === 0 || left < Math.min(part.length, 300)) continue
     const share = i === 0 && part.length > max / 4 ? Math.floor(max / 4) : left
     const shown = part.length <= share ? part : excerpt(part, words, share, uses)
+    if (shown !== part) cut.push(headOf(part))
     out.set(i, shown)
     left -= shown.length
   }
   return {
     text: [...out].sort((a, b) => a[0] - b[0]).map(([, t]) => t).join("\n"),
+    cut,
     omitted: parts.flatMap((part, i) => out.has(i) || /^\d+\.\s*삭제/.test(part) ? [] : [headOf(part)]),
   }
 }

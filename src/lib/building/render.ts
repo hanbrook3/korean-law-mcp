@@ -2,7 +2,7 @@
 import { todayKst } from "../law-lineage.js"
 import { formatDateDot, MAX_RESPONSE_SIZE } from "../schemas.js"
 import type { ReviewInput, ReviewSection } from "./collect.js"
-import { fitLegs, LEG_MARK } from "./leg.js"
+import { fitLegs, LEG_MARK, type Leg } from "./leg.js"
 import type { BuildingTopic } from "./types.js"
 
 /** 갈래마다 붙는 제목·상태 줄 몫 */
@@ -31,6 +31,7 @@ function footer(topic: BuildingTopic): string {
 const RULES = [
   "▶ 답변 작성 규칙",
   "- 찾는 일을 사용자에게 넘기지 않는다. ⚠️·❌ 항목과 이어서 조회할 쟁점은 다른 도구로 직접 더 찾아본 뒤 답한다. 사용자에게는 위 사업 정보와 지구단위계획 지침처럼 사용자만 아는 것만 묻는다",
+  "- ✂️ 항목은 일부만 실은 것이다. 빠진 부분에 쟁점의 치수·단서가 있을 수 있으니 적힌 방법으로 전문을 열어 확인한 뒤 답한다",
   "- 답은 결론 → 적용 기준과 근거 조문 → 원문 인용 → 해석례·판례 요지 → 확인필요 순서로 적는다",
   "- 확인은 지구단위계획 → 조례 → 시행규칙 → 시행령 → 법률 순서로 하고, 서로 어긋나면 위임 범위와 상위법을 함께 밝힌다",
   "- 원문은 그대로 인용하고 요약·해설은 따로 표시한다. 법령 사실과 주관적 의견을 나눈다",
@@ -41,8 +42,11 @@ const RULES = [
 
 export function renderReview(header: string, topic: BuildingTopic, sections: readonly ReviewSection[]): string {
   const legs = sections.flatMap(s => s.legs.map(leg => ({ heading: s.heading, leg })))
-  const summary = legs.map(({ heading, leg }) => `- [${heading.replace(/^\d+\. /, "")}] ${leg.title}: ${LEG_MARK[leg.status]}`)
-  const front = [header, `▶ 수집 현황\n${summary.join("\n")}`, footer(topic), RULES].join("\n\n")
-  const fitted = fitLegs(legs.map(l => l.leg), MAX_RESPONSE_SIZE - front.length - legs.length * LEG_OVERHEAD)
-  return [front, ...fitted.map((leg, i) => `▶ ${legs[i].heading} | ${leg.title}\n${LEG_MARK[leg.status]}\n${leg.text}`)].join("\n\n")
+  const front = (shown: readonly Leg[]) => {
+    const summary = shown.map((leg, i) => `- [${legs[i].heading.replace(/^\d+\. /, "")}] ${leg.title}: ${LEG_MARK[leg.status]}`)
+    return [header, `▶ 수집 현황\n${summary.join("\n")}`, footer(topic), RULES].join("\n\n")
+  }
+  const all = legs.map(l => l.leg)
+  const fitted = fitLegs(all, MAX_RESPONSE_SIZE - front(all).length - legs.length * LEG_OVERHEAD)
+  return [front(fitted), ...fitted.map((leg, i) => `▶ ${legs[i].heading} | ${leg.title}\n${LEG_MARK[leg.status]}\n${leg.text}`)].join("\n\n")
 }

@@ -20,7 +20,7 @@ async function annexLeg(ctx: ReviewContext, title: string, words: readonly strin
   if (r.isError) return { title, status: "check", text: `별표 본문을 받지 못했다. 다시 연다: ${how}\n${clip(text, 300, how)}` }
   if (text.length <= ANNEX_MAX || mentions(text, [...words, ...uses]) === 0) return { title, status: "ok", text: clip(text, ANNEX_MAX, how) }
   const picked = focusExcerpt(text, words, uses, ANNEX_MAX)
-  return { title: `${title} (쟁점이 나온 줄 발췌)`, status: "ok", text: `${picked.text}\n✂️ 원문 ${text.length.toLocaleString("en-US")}자에서 추렸다${uses.length ? `(${uses.join("·")} 먼저)` : ""}.${picked.omitted.length ? ` 싣지 않은 부분: ${picked.omitted.join(" / ")}.` : ""} 비고와 단서는 전문에서 본다: ${how}` }
+  return { title: `${title} (쟁점이 나온 줄 발췌)`, status: "ok", text: `${picked.text}\n✂️ 원문 ${text.length.toLocaleString("en-US")}자에서 추렸다${uses.length ? `(${uses.join("·")} 먼저)` : ""}.${picked.cut.length ? ` 일부 줄만 실은 부분: ${picked.cut.join(" / ")}.` : ""}${picked.omitted.length ? ` 싣지 않은 부분: ${picked.omitted.join(" / ")}.` : ""} 비고와 단서는 전문에서 본다: ${how}` }
 }
 
 /** 같은 법령의 별표는 차례로 연다. 첫 별표가 받은 법령 본문을 다음 별표가 캐시에서 쓴다 */

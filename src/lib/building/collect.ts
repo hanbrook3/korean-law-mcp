@@ -8,7 +8,7 @@ import { extractTag, parseSearchXML } from "../xml-parser.js"
 import { raceDeadline, type ChainDeadline } from "../../tools/chain-deadline.js"
 import { lawAnnexLegs } from "./annexes.js"
 import { readBudget } from "./budget.js"
-import type { Leg, ReviewContext, Source } from "./leg.js"
+import { markCut, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { ordinanceLegs } from "./ordinances.js"
 import { adminRuleLegs, decisionLegs } from "./references.js"
 import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
@@ -96,6 +96,6 @@ export async function collectReview(api: LawApiClient, input: ReviewInput, deadl
     legs: (await Promise.all(s.sources.map(async src => {
       const r = await raceDeadline(deadline, src.work())
       return r.ok ? r.value : [{ title: src.title, status: "failed" as const, text: "시간 한도 안에 받지 못했다" }]
-    }))).flat().map(leg => ({ ...leg, text: tidy(leg.text) })),
+    }))).flat().map(leg => markCut({ ...leg, text: tidy(leg.text) })),
   })))
 }

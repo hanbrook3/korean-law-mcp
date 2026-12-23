@@ -4,8 +4,8 @@ import type { LawApiClient } from "../api-client.js"
 import type { LooseToolResponse } from "../types.js"
 import { getRequestSignal, throwIfRequestCancelled } from "../session-state.js"
 
-/** ok 원문 확보 · read 본문을 열어 요지 확보 · absent 끝까지 찾아봤으나 해당 조례·조문 없음 · check 받았으나 확인 필요 · empty 검색 0건 · failed 조회 실패 */
-export type LegStatus = "ok" | "read" | "absent" | "check" | "empty" | "failed"
+/** ok 원문 확보 · partial 원문을 받았으나 일부만 실음 · read 본문을 열어 요지 확보 · absent 끝까지 찾아봤으나 해당 조례·조문 없음 · check 받았으나 확인 필요 · empty 검색 0건 · failed 조회 실패 */
+export type LegStatus = "ok" | "partial" | "read" | "absent" | "check" | "empty" | "failed"
 
 export interface Leg {
   title: string
@@ -17,7 +17,7 @@ export interface Leg {
 export interface Source { title: string; work: () => Promise<Leg[]> }
 
 export const LEG_MARK: Record<LegStatus, string> = {
-  ok: "✅ 원문 확보", read: "📄 본문 확인·요지 확보", absent: "○ 해당 조례·조문 없음(자동 확인)", check: "⚠️ 확인필요", empty: "○ 검색 0건", failed: "❌ 조회 실패(확인필요)",
+  ok: "✅ 원문 확보", partial: "✂️ 원문 일부만 실음(전문 확인 필요)", read: "📄 본문 확인·요지 확보", absent: "○ 해당 조례·조문 없음(자동 확인)", check: "⚠️ 확인필요", empty: "○ 검색 0건", failed: "❌ 조회 실패(확인필요)",
 }
 
 export interface ReviewContext {
@@ -28,6 +28,9 @@ export interface ReviewContext {
   /** 해석례·판례 본문을 더 열 수 있는 횟수. 요청 한 건의 업스트림 한도(48)를 넘기지 않게 갈래들이 나눠 쓴다 */
   reads: { left: number }
 }
+
+/** 잘라 실은 자료를 "원문 확보"로 적으면 빠진 기준을 없는 것으로 읽는다 */
+export const markCut = (leg: Leg): Leg => leg.status === "ok" && leg.text.includes("✂️") ? { ...leg, status: "partial" } : leg
 
 /** 전체 한도에 맞춰 긴 것부터 줄인다. 고르게 자르면 짧은 조문까지 단서를 잃는다 */
 export function fitLegs(legs: readonly Leg[], budget: number): Leg[] {
@@ -42,7 +45,7 @@ export function fitLegs(legs: readonly Leg[], budget: number): Leg[] {
     left -= sizes[i]
   }
   // 잘랐다는 안내가 붙을 자리를 남긴다
-  return legs.map(l => l.text.length <= cap ? l : { ...l, text: clip(l.text, Math.max(200, cap - 160), `${l.title}을(를) 따로 조회`) })
+  return legs.map(l => l.text.length <= cap ? l : markCut({ ...l, text: clip(l.text, Math.max(200, cap - 160), `${l.title}을(를) 따로 조회`) }))
 }
 
 /** 원문을 자르면 잘랐다고 적는다. 끝까지 있는 줄 알고 인용하면 단서·예외를 놓친다 */

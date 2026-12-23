@@ -166,6 +166,9 @@ describe("review_building_code", () => {
     const text = await run(client({ getOrdinance: long, searchOrdinance: rows }).api, { query: "장애인 편의시설", region: "경기도 김포시" })
     expect(text.length).toBeLessThanOrEqual(50_000)
     expect(text).toContain("▶ 7. 해석례·질의회신·판례 | 행정심판 재결례")
+    // 잘라 실은 것을 원문 확보로 적지 않는다
+    expect(text).toMatch(/김포시 장애인 편의시설 설치 조례 [^\n]*: ✂️ 원문 일부/)
+    expect(text).toMatch(/시행령 별표 2[^\n]*: ✂️ 원문 일부/)
   })
   it("모르는 질문에는 쟁점 목록을 주고 조회하지 않는다", async () => {
     const c = client()

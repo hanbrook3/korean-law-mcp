@@ -15,6 +15,8 @@ export interface KindSpec {
   upper?: boolean
   /** 이름이 넓은 통합 조례. 전용 조례가 없을 때만 열고, 본문에서 쟁점의 말로 조문을 찾는다 */
   broad?: RegExp
+  /** 통합 조례에서 이 말이 든 조문만 싣는다 */
+  broadWords?: readonly string[]
 }
 
 export const KIND: Record<OrdinanceKind, KindSpec> = {
@@ -32,7 +34,7 @@ export const KIND: Record<OrdinanceKind, KindSpec> = {
   장애인주차: { word: "전용주차구역", name: /장애인전용주차구역.*조례$/, dedicated: true, upper: true },
   이동편의: { word: "교통약자", name: /이동편의시설.*조례$/, dedicated: true, upper: true },
   주거약자: { word: "주거약자", name: /주거약자.*조례$/, dedicated: true, upper: true },
-  유니버설디자인: { word: "디자인", name: /(?:유니버설|범용|모두를위한|공공).*디자인.*조례$/, broad: /공공디자인/, dedicated: true, upper: true },
+  유니버설디자인: { word: "디자인", name: /(?:유니버설|범용|모두를위한|공공).*디자인.*조례$/, broad: /공공디자인/, broadWords: ["유니버설", "범용디자인", "무장애", "장애인"], not: /우수디자인|공모/, dedicated: true, upper: true },
 }
 
 /** 한 쟁점만 다루는 조례에서 설계 기준이 아닌 조문 */
