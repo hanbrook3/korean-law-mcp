@@ -1,3 +1,4 @@
+import { GUIDES, guideSources } from "./guides.js"
 import { describe, expect, it } from "vitest"
 import { ALL_TOPICS, matchTopics, TOPIC_IDS } from "./match.js"
 import { ambiguousRegion, orgMatches, regionLevels, regionPlan } from "./region.js"
@@ -225,5 +226,24 @@ describe("조례 별표 찾기", () => {
     expect(parts.map(p => p.no)).toEqual(["1", "2"])
     expect(parts[1].text).toContain("부설주차장설치의")
     expect(parts[0].text).not.toContain("부설주차장설치의")
+  })
+})
+
+describe("협회·기관 자료", () => {
+  it("장애인 쟁점에만 붙고 펴낸 곳·때와 지금 법령과 다른 곳을 밝힌다", async () => {
+    const legs = (await Promise.all(guideSources("accessible_parking").map(s => s.work()))).flat()
+    expect(legs).toHaveLength(2)
+    for (const leg of legs) {
+      expect(leg.status).toBe("check")
+      expect(leg.text).toContain("펴낸 곳:")
+      expect(leg.text).toContain("지금 법령과 다른 곳:")
+    }
+    expect(legs[0].text).toContain("44쪽")
+    expect(legs[0].text).not.toContain("52쪽")
+    expect(guideSources("coverage")).toEqual([])
+  })
+  it("적힌 쟁점 id 가 모두 있다", () => {
+    const ids = new Set(ALL_TOPICS.map(t => t.id))
+    expect(GUIDES.flatMap(g => [...g.topics, ...g.tips.flatMap(([t]) => t.split(" "))]).filter(id => !ids.has(id))).toEqual([])
   })
 })

@@ -8,9 +8,11 @@ import { extractTag, parseSearchXML } from "../xml-parser.js"
 import { raceDeadline, type ChainDeadline } from "../../tools/chain-deadline.js"
 import { lawAnnexLegs } from "./annexes.js"
 import { readBudget } from "./budget.js"
+import { guideSources } from "./guides.js"
 import { markCut, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { ordinanceLegs } from "./ordinances.js"
 import { adminRuleLegs, decisionLegs } from "./references.js"
+import { qnaLegs } from "./qna-leg.js"
 import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
 import { statuteLegs } from "./statutes.js"
 import type { BuildingTopic, OrdinanceRef } from "./types.js"
@@ -82,7 +84,8 @@ function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan
     { heading: "4. 고시(행정규칙)", sources: adminRuleLegs(ctx, topic.adminRules ?? []) },
     { heading: "5. 시행령", sources: tier("시행령") },
     { heading: "6. 법률", sources: tier("법률") },
-    { heading: "7. 해석례·질의회신·판례", sources: decisionLegs(ctx, topic, keyword) },
+    { heading: "7. 해석례·질의회신·판례", sources: [...decisionLegs(ctx, topic, keyword), ...qnaLegs(topic, input.query, keyword)] },
+    { heading: "8. 협회·기관 자료(법령 아님)", sources: guideSources(topic.id) },
   ].filter(s => s.sources.length > 0)
 }
 

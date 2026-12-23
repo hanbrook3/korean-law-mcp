@@ -15,6 +15,7 @@ import { truncateResponse } from "./lib/schemas.js"
 import { getRequestSignal, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./lib/session-state.js"
 import { discoverTools, DiscoverToolsSchema, executeTool, ExecuteToolSchema, setAllToolsRef } from "./tools/meta-tools.js"
 import { ReviewBuildingCodeSchema, reviewBuildingCode } from "./tools/building-review.js"
+import { SearchBuildingQnaSchema, searchBuildingQna } from "./tools/building-qna.js"
 import { V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
 import { searchDecisions, SearchDecisionsSchema, getDecisionText, GetDecisionTextSchema } from "./tools/unified-decisions.js"
 
@@ -203,6 +204,12 @@ export const allTools: McpTool[] = [
     description: "[건축] 건축 설계·인허가 법규검토 자료를 쟁점별로 한 번에 수집. 지자체 조례 조문·별표, 시행규칙, 고시, 시행령, 법률 원문과 법제처 해석례·국토교통부 등 질의회신·판례·행정심판을 함께 조회하고 갈래마다 확보·확인필요·0건·실패를 표시. 쟁점: 건폐율·용적률, 면적 산정, 일조·인동간격, 대지 안의 공지, 도로·건축선, 조경, 공개공지, 주차, 전기차, 직통계단, 방화구획, 내화, 마감재료, 승강기, 에너지, 장애인 편의시설·BF 인증·장애인주차·주거약자 주택·이동편의, 소방, 주택건설기준, 용도변경, 설계변경, 사용승인, 감리 등.",
     schema: ReviewBuildingCodeSchema,
     handler: reviewBuildingCode
+  },
+  {
+    name: "search_building_qna",
+    description: "[건축] 미리 모아 둔 건축 관련 질의회신·해석례 검색. 법제처 해석례와 국토교통부 등 부처 회신, 서울시 건축 질의회신집, 국토계획법 질의회신집, 소방시설법령 질의회신집을 낱말로 찾아 질의·회신내용·회신기관·회신일·출처 쪽을 돌려준다. id 를 주면 전문. 데이터베이스가 설치된 서버에서만 쓴다.",
+    schema: SearchBuildingQnaSchema,
+    handler: searchBuildingQna
   },
 
   // === 법령-자치법규 연계 ===
