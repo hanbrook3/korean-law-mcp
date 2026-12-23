@@ -89,6 +89,15 @@ describe("제목으로 관련성 가리기", () => {
     expect(kept).toHaveLength(1)
     expect(kept[0]).toContain("건축법 시행령")
   })
+  it("띄어쓰기를 지워 생긴 말과 사고·자격시험 사건에 걸리지 않는다", () => {
+    expect(pickRelevant([
+      item(1, "외벽으로부터 돌출된 캐노피가 설치되어 있는 경우(「건축법」 제58조 관련)"), item(2, "가설건축물 축조신고 의제(「건축법」 제20조 관련)"),
+    ], topic("temporary"), "interpretation")[0]).toContain("축조신고")
+    expect(pickRelevant([
+      item(1, "건축물관리법위반·업무상과실치사·업무상과실치상·산업안전보건법위반"), item(2, "2020년도 문화재수리기능자(조경공) 자격시험 불합격처분 무효확인청구"),
+      item(3, "종교단체로부터 200m 초과 시 감면대상 부설주차장 해당 여부"),
+    ], topic("landscape"), "case")).toEqual([])
+  })
   it("사용자가 준 검색어도 제목 대조에 쓴다", () => {
     expect(pickRelevant([item(1, "선룸 설치 가능 여부")], topic("area_calc"), "ministry", "선룸")).toHaveLength(1)
   })

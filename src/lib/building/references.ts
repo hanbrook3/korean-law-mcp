@@ -70,7 +70,7 @@ function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | und
           continue
         }
         const scope = total > items.length ? `총 ${total}건 가운데 앞 ${items.length}건을 봤고` : `총 ${total}건`
-        const head = `${scope}, 제목이 쟁점과 맞는 ${picked.length}건 중 ${Math.min(picked.length, DISPLAY)}건을 싣는다. 제목으로만 골랐으므로 본문을 열어 확인한다`
+        const head = `${scope}, 제목이 쟁점과 맞는 ${picked.length}건 중 ${Math.min(picked.length, DISPLAY)}건을 싣는다. 제목으로만 골랐으므로 본문을 열어 확인한다${kind === "case" ? ". 사건명만으로는 이 쟁점을 다뤘는지 알 수 없는 건축 분쟁도 섞여 있다" : ""}`
         return { title: `${title} — 검색어 '${query}'`, status: "list", text: `${head}\n\n${clip(picked.slice(0, DISPLAY).join("\n\n"), LIST_MAX, open)}\n\n본문: ${open}` }
       }
       if (failure) return { title, status: "failed", text: clip(failure, 400, open) }
