@@ -54,6 +54,19 @@ describe("질의회신 찾기", () => {
   })
 })
 
+describe("법규검토의 모아 둔 질의회신 갈래", () => {
+  it("다른 분야의 편의시설은 빼고, 부처 회신이 적으면 법제처 해석례로 채운다", async () => {
+    await install([
+      rec({ id: "park", tier: "ministry", title: "경관녹지 내 편의시설 설치 가능 여부", question: "편의시설을 둘 수 있는지" }),
+      rec({ id: "law", tier: "moleg", title: "편의시설을 설치해야 하는 대상시설", question: "「장애인ㆍ노인ㆍ임산부 등의 편의증진 보장에 관한 법률」의 편의시설" }),
+    ])
+    const topic = ALL_TOPICS.find(t => t.id === "accessibility")!
+    const text = JSON.stringify(await qnaLegs(topic, "편의시설")[0].work())
+    expect(text).toContain("[law]")
+    expect(text).not.toContain("[park]")
+  })
+})
+
 describe("옛 회신 알림", () => {
   it("전부개정 전 건축법 회신은 조 번호가 다르다고 알린다", () => {
     expect(staleNotes(rec({ date: "2007-05-11", answer: "「건축법」 제14조" })).join()).toContain("조 번호가 지금과 다르다")

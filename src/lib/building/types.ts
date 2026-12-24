@@ -93,6 +93,8 @@ export interface BuildingTopic {
   cautions: readonly string[]
   /** 해석례·판례 본문에 이 가운데 하나는 있어야 한다. words 에 "장애인"처럼 넓은 말이 있을 때 적는다 */
   core?: readonly string[]
+  /** core 의 말이 다른 분야에서도 쓰일 때, 모아 둔 질의회신에서 분야를 가르는 말 */
+  context?: readonly string[]
   /** 이 쟁점에서 자주 찾는 법제처 해석례 번호. 원문을 열어 보기 전에는 근거로 쓰지 않는다 */
   cases?: readonly string[]
 }

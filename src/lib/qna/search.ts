@@ -22,6 +22,8 @@ export interface QnaQuery {
   text: string
   /** 이 가운데 하나는 반드시 있어야 한다 */
   must?: readonly string[]
+  /** 글 어디든 이 가운데 하나가 있어야 한다. must 의 말이 여러 분야에서 쓰일 때 분야를 가른다 */
+  context?: readonly string[]
   agency?: string
   tiers?: readonly QnaTier[]
   limit?: number
@@ -34,6 +36,7 @@ const ANSWER = 1
 export function searchQna(docs: readonly QnaDoc[], q: QnaQuery): { total: number; hits: QnaHit[] } {
   const words = queryWordsOf(q.text).map(w => nameKey(w))
   const must = q.must?.map(w => nameKey(w).toLowerCase()) ?? []
+  const context = q.context?.map(w => nameKey(w).toLowerCase()) ?? []
   const pool = docs.filter(d =>
     (!q.agency || nameKey(`${d.rec.agency}${d.rec.source}`).includes(nameKey(q.agency))) && (!q.tiers || q.tiers.includes(d.rec.tier)))
   const inDoc = (d: QnaDoc, w: string) => d.title.includes(w) || d.question.includes(w) || d.answer.includes(w)
@@ -41,6 +44,7 @@ export function searchQna(docs: readonly QnaDoc[], q: QnaQuery): { total: number
   const phrase = words.length > 1 ? words.join("") : ""
   const hits = pool.flatMap((doc): QnaHit[] => {
     if (must.length && !must.some(w => doc.title.includes(w) || doc.question.includes(w))) return []
+    if (context.length && !context.some(w => inDoc(doc, w))) return []
     const matched = words.filter(w => inDoc(doc, w))
     if (matched.length === 0 || (matched.length < Math.ceil(words.length / 2))) return []
     const base = matched.reduce((sum, w) => sum + idf.get(w)! * ((doc.title.includes(w) ? TITLE : 0) + (doc.question.includes(w) ? QUESTION : 0) + (doc.answer.includes(w) ? ANSWER : 0)), 0)

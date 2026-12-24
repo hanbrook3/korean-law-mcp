@@ -90,6 +90,7 @@ export const PROCEDURE_TOPICS: readonly BuildingTopic[] = [
     words: ["범죄예방", "cpted", "셉테드", "cctv"],
     articles: [["건축법", "제53조의2", "건축물의 범죄예방"], ["건축영", "제63조의7", "건축물의 범죄예방"], ["주택기준", "제39조", "영상정보처리기기의 설치"]],
     adminRules: [{ name: "범죄예방 건축기준 고시", keyword: "아파트" }],
+    context: ["범죄예방건축", "범죄예방기준", "제53조의2", "cctv"],
     search: ["범죄예방"],
     needs: ["용도", "세대수"],
     cautions: ["아파트와 그 밖의 용도는 적용 조항이 다르다"],

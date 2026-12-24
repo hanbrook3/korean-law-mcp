@@ -2,14 +2,17 @@
 import { QNA_RULE, renderQna } from "../qna/render.js"
 import { searchQna, type QnaHit } from "../qna/search.js"
 import { loadQna } from "../qna/store.js"
+import type { QnaTier } from "../qna/types.js"
 import { guard, type Source } from "./leg.js"
 import type { BuildingTopic } from "./types.js"
 
 const TITLE = "모아 둔 질의회신"
 /** 물음의 낱말로 찾은 것이 이보다 적으면 쟁점의 검색어로 채운다 */
 const MAX = 5
-/** 법제처 해석례는 바로 앞 갈래에서 최신 자료로 열어 보므로 뺀다 */
+/** 법제처 해석례는 바로 앞 갈래에서 최신 자료로 열어 보므로 부처 회신과 회신집을 먼저 본다 */
 const TIERS = ["ministry", "ministry_reply", "collection"] as const
+/** 부처 회신이 이보다 적으면 모아 둔 법제처 해석례로 채운다 */
+const ENOUGH = 2
 
 export function qnaLegs(topic: BuildingTopic, query: string | undefined, keyword?: string): Source[] {
   return [{
@@ -20,12 +23,16 @@ export function qnaLegs(topic: BuildingTopic, query: string | undefined, keyword
       const must = keyword ? [keyword] : (topic.core ?? topic.words)
       const picked = new Map<string, QnaHit>()
       let total = 0
-      for (const text of [query ?? "", ...(keyword ? [keyword] : []), ...topic.search]) {
-        if (picked.size >= MAX || !text.trim()) continue
-        const r = searchQna(store.docs, { text, must, tiers: TIERS, limit: MAX })
-        total = Math.max(total, r.total)
-        for (const hit of r.hits) if (picked.size < MAX) picked.set(hit.doc.rec.id, hit)
+      const fill = (tiers: readonly QnaTier[]) => {
+        for (const text of [query ?? "", ...(keyword ? [keyword] : []), ...topic.search]) {
+          if (picked.size >= MAX || !text.trim()) continue
+          const r = searchQna(store.docs, { text, must, context: topic.context, tiers, limit: MAX })
+          total = Math.max(total, r.total)
+          for (const hit of r.hits) if (picked.size < MAX) picked.set(hit.doc.rec.id, hit)
+        }
       }
+      fill(TIERS)
+      if (picked.size < ENOUGH) fill(["moleg"])
       const size = `${store.docs.length.toLocaleString("en-US")}건`
       if (picked.size === 0) return { title: TITLE, status: "empty", text: `모아 둔 ${size}에서 이 쟁점의 말이 든 것을 찾지 못했다. 사례가 없다는 뜻이 아니다` }
       const hits = [...picked.values()]
