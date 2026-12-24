@@ -5,8 +5,8 @@ import type { ReviewInput, ReviewSection } from "./collect.js"
 import { fitLegs, LEG_MARK, type Leg } from "./leg.js"
 import type { BuildingTopic } from "./types.js"
 
-/** 갈래마다 붙는 제목·상태 줄 몫 */
-const LEG_OVERHEAD = 200
+/** 잘리면 상태 표시가 길어진다. 수집 현황과 본문 두 곳에 적히는 몫 */
+const MARK_SLACK = 60
 
 export function renderHeader(query: string, input: ReviewInput, others: readonly BuildingTopic[]): string {
   const name = (t: BuildingTopic) => `${t.label}(topic="${t.id}")`
@@ -14,7 +14,7 @@ export function renderHeader(query: string, input: ReviewInput, others: readonly
     `═══ 건축 법규검토 자료: ${input.topic.label} ═══`,
     `질문: ${query}`,
     `대지 위치: ${input.region ?? "미입력"} / 적용 기준일: ${input.date ? formatDateDot(input.date) : `현행(조회일 ${formatDateDot(todayKst())})`}`,
-    ...(input.date ? [] : ["진행 중인 사업이면 허가·승인 신청일의 법령이 적용될 수 있다. 그날을 date 에 넣어 다시 본다"]),
+    ...(input.date ? ["해석례·판례는 기준일 뒤에 나온 것도 실린다. 회신·선고일이 기준일보다 뒤인지 답에 밝힌다"] : ["진행 중인 사업이면 허가·승인 신청일의 법령이 적용될 수 있다. 그날을 date 에 넣어 다시 본다"]),
     ...(others.length ? [`이어서 조회할 쟁점: ${others.map(name).join(", ")}. 질문과 관계있는 것은 이 도구를 topic 만 바꿔 바로 부른다`] : []),
   ].join("\n")
 }
@@ -48,6 +48,8 @@ export function renderReview(header: string, topic: BuildingTopic, sections: rea
     return [header, `▶ 수집 현황\n${summary.join("\n")}`, footer(topic), RULES].join("\n\n")
   }
   const all = legs.map(l => l.leg)
-  const fitted = fitLegs(all, MAX_RESPONSE_SIZE - front(all).length - legs.length * LEG_OVERHEAD)
-  return [front(fitted), ...fitted.map((leg, i) => `▶ ${legs[i].heading} | ${leg.title}\n${LEG_MARK[leg.status]}\n${leg.text}`)].join("\n\n")
+  const block = (leg: Leg, i: number) => `▶ ${legs[i].heading} | ${leg.title}\n${LEG_MARK[leg.status]}\n${leg.text}`
+  const frame = all.reduce((sum, leg, i) => sum + block({ ...leg, text: "" }, i).length + 2 + MARK_SLACK, front(all).length)
+  const fitted = fitLegs(all, MAX_RESPONSE_SIZE - frame)
+  return [front(fitted), ...fitted.map(block)].join("\n\n")
 }

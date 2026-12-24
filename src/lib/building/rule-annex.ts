@@ -6,7 +6,7 @@ import { headOf, keyOf, pickParts, type Part, type RuleTerms } from "./rule-exce
 /** 이보다 짧은 별표는 나누지 않는다. 기준표와 그 지역 구분·주석이 따로 떨어지면 값을 잘못 읽는다 */
 const WHOLE_MAX = 1_800
 /** 자리가 남는다고 덜 맞는 별표까지 실으면 전체 한도에 밀려 법령 별표가 잘린다 */
-const FLOOR = 0.6
+const FLOOR = 0.8
 const FORM = /신청서|결과서|확인서|통지서|증명서|서식|대장/
 const HEAD_RE = /\n(?=\s{0,3}(?:\d{1,2}(?:\.\d{1,2})*\.?|[가-하]\.)\s)/
 
