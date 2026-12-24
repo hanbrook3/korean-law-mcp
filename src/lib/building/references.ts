@@ -14,6 +14,7 @@ import { topicWords } from "./words.js"
 /** 관련된 것을 고르려고 받아 오는 건수 */
 const FETCH = 100
 const MAX_QUERIES = 3
+const UNREAD_MAX = 5
 
 interface ListSpec {
   title: string
@@ -21,25 +22,36 @@ interface ListSpec {
   queries: readonly string[]
   /** 본문을 열어 볼 건수 */
   reads: number
+  /** 먼저 끝난 갈래가 몫을 다 써도 이 갈래가 열 수 있게 떼어 둔 건수 */
+  kept?: number
   search: (query: string) => Promise<LooseToolResponse>
   read: (id: string) => Promise<LooseToolResponse>
 }
 
 /** 고른 것의 본문을 열어 쟁점을 다룬 것만 요지로 싣는다. 열지 못한 것은 제목만 적고 그렇다고 밝힌다 */
-async function readPicked(ctx: ReviewContext, spec: ListSpec, picked: readonly string[], words: readonly string[]): Promise<{ used: string[]; notes: string[] }> {
-  const take = picked.slice(0, Math.min(spec.reads, ctx.reads.left))
-  ctx.reads.left -= take.length
+async function readPicked(ctx: ReviewContext, spec: ListSpec, picked: readonly string[], words: readonly string[]): Promise<{ used: string[]; notes: string[]; tried: readonly string[] }> {
+  const take = picked.slice(0, Math.min(spec.reads, ctx.reads.left + (spec.kept ?? 0)))
+  const own = Math.min(take.length, spec.kept ?? 0)
+  spec.kept = (spec.kept ?? 0) - own
+  ctx.reads.left -= take.length - own
   const results = await Promise.all(take.map(async item => ({ item, d: digest(item, await spec.read(item.match(/^\[(\d+)\]/)![1]), spec.kind, words) })))
   const titleOf = (item: string) => item.split("\n")[0]
   const unrelated = results.filter(r => r.d.kind === "unrelated").map(r => titleOf(r.item))
   const unread = results.filter(r => r.d.kind === "unread").map(r => titleOf(r.item))
   return {
+    tried: take,
     used: results.flatMap(r => r.d.kind === "used" ? [r.d.text] : []),
     notes: [
       ...(unrelated.length ? [`본문을 열어 보니 쟁점을 다루지 않았거나 각하돼 뺀 것: ${unrelated.join(" / ")}`] : []),
       ...(unread.length ? [`본문을 받지 못한 것(확인필요): ${unread.join(" / ")}`] : []),
     ],
   }
+}
+
+/** 쓰지 않은 몫은 돌려준다 */
+const release = (ctx: ReviewContext, spec: ListSpec): void => {
+  ctx.reads.left += spec.kept ?? 0
+  spec.kept = 0
 }
 
 /** 쟁점을 다룬 것이 나올 때까지 검색어를 바꿔 본다. 끝내 없으면 본 것을 밝히고 확인필요로 둔다 */
@@ -65,11 +77,15 @@ function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | und
         seen.push(`'${query}' ${total}건`)
         const picked = pickRelevant(items, topic, kind, keyword).filter(item => !opened.has(item))
         if (picked.length === 0) continue
-        picked.slice(0, spec.reads).forEach(item => opened.add(item))
         const result = await readPicked(ctx, spec, picked, words)
+        result.tried.forEach(item => opened.add(item))
         notes.push(...result.notes)
-        if (result.used.length === 0) continue
-        const more = picked.length - spec.reads
+        const more = picked.length - result.tried.length
+        if (result.used.length === 0) {
+          if (result.tried.length >= Math.min(spec.reads, picked.length)) continue
+          const left = picked.slice(result.tried.length)
+          return { title: `${title}(한도로 열지 못함)`, status: "check", text: [`검색어 '${query}'에서 제목이 쟁점과 맞는 ${left.length}건은 조회 한도로 본문을 열지 못했다. 다룬 것이 없다는 뜻이 아니다. 번호로 본문을 따로 연다: ${left.slice(0, UNREAD_MAX).map(item => item.split("\n")[0]).join(" / ")}`, ...notes].join("\n") }
+        }
         const head = `검색 ${total}건 가운데 제목이 쟁점과 맞는 ${picked.length}건을 골라 앞에서부터 본문을 열었다${more > 0 ? `. 열지 않은 것이 ${more}건 더 있다` : ""}`
         return { title: `${title} — 검색어 '${query}'`, status: "read", text: [head, ...result.used, ...notes].join("\n\n") }
       }
@@ -88,10 +104,14 @@ export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?:
   const caseQueries = [...lead, ...(topic.caseSearch ?? topic.search)]
   const { api, apiKey } = ctx
   const base = { display: FETCH, page: 1, apiKey }
-  const leg = (spec: ListSpec) => listLeg(ctx, topic, keyword, spec)
+  const leg = (spec: ListSpec) => {
+    const source = listLeg(ctx, topic, keyword, spec)
+    return { ...source, work: () => source.work().finally(() => release(ctx, spec)) }
+  }
+  const keep = (): number => ctx.reads.left > 0 ? (ctx.reads.left--, 1) : 0
   return [
     leg({
-      title: "법제처 법령해석례", kind: "interpretation", queries, reads: 3,
+      title: "법제처 법령해석례", kind: "interpretation", queries, reads: 3, kept: keep(),
       search: query => searchInterpretations(api, { ...base, query }),
       read: id => getInterpretationText(api, { id, apiKey }),
     }),
@@ -101,7 +121,7 @@ export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?:
       read: id => getMinistryInterpretationText(api, { id, ministry, apiKey }),
     })),
     leg({
-      title: "법원 판례", kind: "case", queries: caseQueries, reads: 4,
+      title: "법원 판례", kind: "case", queries: caseQueries, reads: 4, kept: keep(),
       search: query => searchPrecedents(api, { ...base, query, search: 2 }),
       read: id => getPrecedentText(api, { id, apiKey }),
     }),

@@ -43,10 +43,11 @@ export interface RuleTerms {
 
 export interface RuleExcerpt { text: string; matched: string[]; omitted: string[]; shown: ReadonlyMap<Part, string> }
 
-/** 맞는 조항이 하나도 없으면 null */
+/** 맞는 조항이 하나도 없으면 null. */
 export const ruleExcerpt = (doc: AdminRuleDoc, terms: RuleTerms, max: number): RuleExcerpt | null => pickParts(partsOf(doc), terms, max)
 
-export function pickParts(parts: readonly Part[], terms: RuleTerms, max: number): RuleExcerpt | null {
+/** floor 를 주면 가장 잘 맞는 조항의 그 비율에 못 미치는 것은 자리가 남아도 싣지 않는다 */
+export function pickParts(parts: readonly Part[], terms: RuleTerms, max: number, floor = 0): RuleExcerpt | null {
   const weight = new Map([...terms.usual.map(w => [keyOf(w), 1] as const), ...terms.asked.map(w => [keyOf(w), 2] as const)].filter(([w]) => w))
   const words = [...weight.keys()]
   // 모든 조항에 나오는 말은 가르는 힘이 없다
@@ -56,9 +57,10 @@ export function pickParts(parts: readonly Part[], terms: RuleTerms, max: number)
     return { part, i, score: part.general ? score * 0.2 : score }
   }).filter(s => s.score > 0)
   if (scored.length === 0) return null
+  const least = Math.max(...scored.map(s => s.score)) * floor
   const shown = new Map<number, string>()
   let left = max
-  for (const { part, i } of [...scored].sort((a, b) => b.score - a.score || a.i - b.i)) {
+  for (const { part, i } of scored.filter(s => s.score >= least).sort((a, b) => b.score - a.score || a.i - b.i)) {
     const text = excerpt(part.text, words, PART_MAX)
     if (text.length > left) continue
     shown.set(i, text === part.text.trim() ? text : `${text}\n✂️ 이 조항은 물음의 말이 든 줄만 추렸다`)
