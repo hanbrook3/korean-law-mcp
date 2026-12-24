@@ -2,7 +2,7 @@ import { GUIDES, guideSources } from "./guides.js"
 import { describe, expect, it } from "vitest"
 import { ALL_TOPICS, matchTopics, TOPIC_IDS } from "./match.js"
 import { ambiguousRegion, orgMatches, regionLevels, regionPlan } from "./region.js"
-import { fixedCalls, readBudget } from "./budget.js"
+import { fixedCalls, readBudget, ruleCalls, rulePlan } from "./budget.js"
 import { ANNEX_REF_RE } from "./annexes.js"
 import { tablesToText } from "./annex-table.js"
 import { kindMatches } from "./ordinance-kinds.js"
@@ -126,8 +126,10 @@ describe("제목으로 관련성 가리기", () => {
 
 describe("한 번에 조회하는 양", () => {
   it.each(ALL_TOPICS.map(t => [t.id, t] as const))("%s: 본문 열기까지 합쳐 한도 48 안", (_, t) => {
-    expect(fixedCalls(t, false) + readBudget(t, false)).toBeLessThanOrEqual(46)
-    expect(fixedCalls(t, true) + readBudget(t, true)).toBeLessThanOrEqual(48)
+    for (const [dated, cap] of [[false, 46], [true, 48]] as const) {
+      const plan = rulePlan(t, dated, max => max)
+      expect(fixedCalls(t, dated) + ruleCalls(plan) + readBudget(t, dated, plan)).toBeLessThanOrEqual(cap)
+    }
   })
 })
 

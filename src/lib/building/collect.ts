@@ -6,12 +6,13 @@ import type { LawApiClient } from "../api-client.js"
 import { getRequestSignal } from "../session-state.js"
 import { extractTag, parseSearchXML } from "../xml-parser.js"
 import { raceDeadline, type ChainDeadline } from "../../tools/chain-deadline.js"
+import { adminRuleLegs, pickCatalog } from "./admin-rules.js"
 import { lawAnnexLegs } from "./annexes.js"
-import { readBudget } from "./budget.js"
+import { readBudget, rulePlan } from "./budget.js"
 import { guideSources } from "./guides.js"
 import { markCut, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { ordinanceLegs } from "./ordinances.js"
-import { adminRuleLegs, decisionLegs } from "./references.js"
+import { decisionLegs } from "./references.js"
 import { qnaLegs } from "./qna-leg.js"
 import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
 import { statuteLegs } from "./statutes.js"
@@ -39,6 +40,9 @@ const usesOf = (input: ReviewInput): string[] => {
   const uses = useWords(input.query ?? "")
   return uses.length > 0 ? uses : ["공동주택", "아파트"]
 }
+
+const rulesOf = (input: ReviewInput) =>
+  rulePlan(input.topic, !!input.date, max => pickCatalog(input.topic, `${input.query ?? ""} ${input.keyword ?? ""}`, max).length)
 
 const fixed = (leg: Leg): Source => ({ title: leg.title, work: async () => [leg] })
 
@@ -81,7 +85,7 @@ function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan
     { heading: "1. 지구단위계획", sources: [fixed(districtPlanLeg(input.region))] },
     { heading: "2. 지자체 조례", sources: ordinanceSources(ctx, input, plan, words) },
     { heading: "3. 시행규칙", sources: tier("시행규칙") },
-    { heading: "4. 고시(행정규칙)", sources: adminRuleLegs(ctx, topic.adminRules ?? []) },
+    { heading: "4. 고시(행정규칙)", sources: adminRuleLegs(ctx, topic, rulesOf(input), input.query, keyword) },
     { heading: "5. 시행령", sources: tier("시행령") },
     { heading: "6. 법률", sources: tier("법률") },
     { heading: "7. 해석례·질의회신·판례", sources: [...decisionLegs(ctx, topic, keyword), ...qnaLegs(topic, input.query, keyword)] },
@@ -90,7 +94,7 @@ function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan
 }
 
 export async function collectReview(api: LawApiClient, input: ReviewInput, deadline: ChainDeadline): Promise<ReviewSection[]> {
-  const ctx: ReviewContext = { api, apiKey: input.apiKey, date: input.date, reads: { left: readBudget(input.topic, !!input.date) } }
+  const ctx: ReviewContext = { api, apiKey: input.apiKey, date: input.date, reads: { left: readBudget(input.topic, !!input.date, rulesOf(input)) } }
   const typed = regionPlan(input.region ?? "", input.date)
   const found = await raceDeadline(deadline, withProvince(ctx, typed))
   const sections = sectionSources(ctx, input, found.ok ? found.value : typed)

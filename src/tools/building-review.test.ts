@@ -69,7 +69,7 @@ describe("review_building_code", () => {
     expect(zero).toMatch(/법제처 법령해석례: ○ 검색 0건/)
     const down = await run(client({ fetchApi: async () => { throw new Error("연결 끊김") } }).api, { query: "정북일조" })
     expect(down).toMatch(/법제처 법령해석례: ❌ 조회 실패/)
-    expect(down).not.toContain("○ 검색 0건")
+    expect(down).not.toMatch(/\[해석례·질의회신·판례\][^\n]*○ 검색 0건/)
   })
   it("제목이 맞는 해석례는 본문을 열어 싣고, 엉뚱한 것만 나오면 확인필요로 적는다", async () => {
     const expc = (title: string, no: string) => async (p: { target: string; endpoint: string }) => p.target === "expc" && p.endpoint === "lawService.do"

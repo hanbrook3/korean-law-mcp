@@ -1,59 +1,19 @@
-/** 고시·해석례·질의회신·판례·행정심판 */
-import { getAdminRule } from "../../tools/admin-rule.js"
+/** 해석례·질의회신·판례·행정심판 */
 import { getAdminAppealText, searchAdminAppeals } from "../../tools/admin-appeals.js"
 import { getInterpretationText, searchInterpretations } from "../../tools/interpretations.js"
 import { getMinistryInterpretationText, searchMinistryInterpretations } from "../../tools/ministry-interpretations.js"
 import { getPrecedentText, searchPrecedents } from "../../tools/precedents.js"
-import { loadAdminRuleDoc, type AdminRuleDoc } from "../admin-rule-doc.js"
-import { parseAdminRuleRows } from "../admin-rule-history.js"
 import { ministryLabel } from "../cgm-expc-ministries.js"
-import { nameKey } from "../law-search.js"
 import type { LooseToolResponse } from "../types.js"
-import { bodyOf, clip, guard, isNotFound, type Leg, type ReviewContext, type Source } from "./leg.js"
-import { dropRules } from "./annex-table.js"
+import { bodyOf, clip, guard, isNotFound, type ReviewContext, type Source } from "./leg.js"
 import { digest } from "./digest.js"
 import { pickRelevant, splitItems, type ListKind } from "./relevance.js"
-import type { AdminRuleRef, BuildingTopic } from "./types.js"
+import type { BuildingTopic } from "./types.js"
 import { topicWords } from "./words.js"
 
-const RULE_MAX = 3_000
-const RULE_ANNEX_MAX = 6_000
 /** 관련된 것을 고르려고 받아 오는 건수 */
 const FETCH = 100
 const MAX_QUERIES = 3
-
-/** 고시 별표는 본문 응답에 함께 온다. 따로 조회하지 않고 제목으로 고른다 */
-function ruleAnnexLeg(name: string, doc: AdminRuleDoc, pattern: string, note: string): Leg {
-  const annexes = doc.annexes ?? []
-  const hit = annexes.find(a => a.content && new RegExp(pattern).test(a.title || a.content.slice(0, 100)))
-  if (hit) return { title: `${name} 별표 ${hit.title}`, status: note ? "check" : "ok", text: note + clip(dropRules(hit.content), RULE_ANNEX_MAX, `「${name}」 별표`) }
-  const titles = annexes.map(a => a.title || a.content.split("\n")[0].slice(0, 40)).filter(Boolean)
-  return { title: `${name} 별표`, status: "check", text: `기준이 든 별표를 글로 받지 못했다. ${titles.length ? `받은 별표: ${titles.join(", ")}` : "별표가 응답에 없다"}. 고시 원본 파일을 연다` }
-}
-
-export function adminRuleLegs(ctx: ReviewContext, refs: readonly AdminRuleRef[]): Source[] {
-  return refs.map(ref => ({
-    title: ref.name,
-    work: () => guard(ref.name, async () => {
-      const rows = parseAdminRuleRows(await ctx.api.searchAdminRule({ query: ref.name, display: 20, apiKey: ctx.apiKey }))
-      // "공동주택의 화재안전성능기준(NFPC 608)"처럼 뒤에 코드가 붙는 이름이 있다
-      const key = nameKey(ref.name)
-      const row = rows.find(r => nameKey(r.name) === key) ?? rows.find(r => nameKey(r.name).startsWith(`${key}(`))
-      if (!row) return { title: ref.name, status: "check", text: "현행 고시에서 같은 이름을 찾지 못했다. 이름이 바뀌었거나 폐지됐는지 확인한다" }
-      const doc = await loadAdminRuleDoc(ctx.api, row.serial, ctx.apiKey)
-      if (!doc.hasContent && !doc.annexes?.some(a => a.content)) {
-        const files = doc.attachments.map(a => a.name).join(", ")
-        return { title: row.name, status: "check", text: `본문이 첨부파일로만 있어 글을 싣지 못했다${files ? `: ${files}` : ""}. 기준이 이 고시에 있으므로 원본 파일을 연다(일련번호 ${row.serial})` }
-      }
-      const r = await getAdminRule(ctx.api, { id: row.serial, keyword: ref.keyword, max_results: 4, apiKey: ctx.apiKey })
-      const text = clip(dropRules(bodyOf(r)), RULE_MAX, `「${row.name}」 일련번호 ${row.serial}`)
-      if (r.isError) return { title: ref.name, status: "failed", text }
-      const note = ctx.date ? "⚠️ 현행 고시다. 기준일에 시행 중이던 고시는 따로 확인한다\n" : ""
-      const body: Leg = { title: `${row.name} — '${ref.keyword}'이(가) 든 부분`, status: ctx.date ? "check" : "ok", text: note + text }
-      return ref.annex ? [body, ruleAnnexLeg(row.name, doc, ref.annex, note)] : body
-    }),
-  }))
-}
 
 interface ListSpec {
   title: string
