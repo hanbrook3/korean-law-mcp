@@ -3,6 +3,7 @@
  * 모은 결과는 갈래마다 상태가 붙은 자료라 다른 프로그램(도면 검토·사업성 검토)도 그대로 쓸 수 있다.
  */
 import type { LawApiClient } from "../api-client.js"
+import { nameKey } from "../law-search.js"
 import { getRequestSignal } from "../session-state.js"
 import { extractTag, parseSearchXML } from "../xml-parser.js"
 import { raceDeadline, type ChainDeadline } from "../../tools/chain-deadline.js"
@@ -16,7 +17,7 @@ import { decisionLegs } from "./references.js"
 import { qnaLegs } from "./qna-leg.js"
 import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
 import { statuteLegs } from "./statutes.js"
-import type { BuildingTopic, OrdinanceRef } from "./types.js"
+import type { ArticleRef, BuildingTopic, OrdinanceRef } from "./types.js"
 import { tidy, topicWords, useWords } from "./words.js"
 
 export interface ReviewInput {
@@ -43,6 +44,12 @@ const usesOf = (input: ReviewInput): string[] => {
 
 const rulesOf = (input: ReviewInput) =>
   rulePlan(input.topic, !!input.date, max => pickCatalog(input.topic, `${input.query ?? ""} ${input.keyword ?? ""}`, max).length)
+
+/** 늘 보는 조문에 물음의 말로 걸리는 조문을 더한다 */
+export const articlesOf = ({ topic, query = "", keyword = "" }: ReviewInput): readonly ArticleRef[] => {
+  const asked = nameKey(`${query} ${keyword}`)
+  return [...topic.articles, ...(topic.articlesWhen ?? []).filter(w => w.words.some(x => asked.includes(nameKey(x)))).flatMap(w => w.articles)]
+}
 
 const fixed = (leg: Leg): Source => ({ title: leg.title, work: async () => [leg] })
 
@@ -79,7 +86,7 @@ function ordinanceSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPl
 function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan): Array<{ heading: string; sources: Source[] }> {
   const { topic, keyword } = input
   const words = topicWords(topic, keyword)
-  const statutes = [...statuteLegs(ctx, topic.articles), ...lawAnnexLegs(ctx, topic, words, usesOf(input))]
+  const statutes = [...statuteLegs(ctx, articlesOf(input)), ...lawAnnexLegs(ctx, topic, words, usesOf(input))]
   const tier = (name: string) => statutes.filter(s => s.tier === name)
   return [
     { heading: "1. 지구단위계획", sources: [fixed(districtPlanLeg(input.region))] },

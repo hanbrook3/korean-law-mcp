@@ -38,6 +38,7 @@ export const PROCEDURE_TOPICS: readonly BuildingTopic[] = [
       ["건축영", "제8조", "건축허가"], ["건축영", "제5조의5", "지방건축위원회"],
       ["주택법", "제15조", "사업계획의 승인"], ["주택영", "제27조", "사업계획의 승인"],
     ],
+    articlesWhen: [{ words: ["안전영향평가"], articles: [["건축법", "제13조의2", "건축물 안전영향평가"], ["건축영", "제10조의3", "건축물 안전영향평가"]] }],
     ordinances: [{ kind: "건축", titles: ["심의 대상", "심의대상", "기능"], upper: true }],
     search: ["건축허가", "사업계획승인"],
     related: ["accessibility", "bf_certification"],

@@ -6,12 +6,14 @@ import { queryWordsOf } from "../qna/search.js"
 import { dropRules } from "./annex-table.js"
 import { clip, guard, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { RULE_CATALOG, type CatalogRule } from "./rule-catalog.js"
+import { annexExcerpt } from "./rule-annex.js"
 import { isNoticeOnly, ruleExcerpt, type RuleTerms } from "./rule-excerpt.js"
 import type { AdminRuleRef, BuildingTopic } from "./types.js"
 
 const RULE_MAX = 5_000
 const OMITTED_MAX = 12
 const RULE_ANNEX_MAX = 6_000
+const FOUND_ANNEX_MAX = 4_000
 const FOUND_MAX = 15
 
 const textKey = (s: string) => nameKey(s).toLowerCase()
@@ -44,17 +46,20 @@ function ruleLeg(ctx: ReviewContext, ref: AdminRuleRef, terms: RuleTerms): Sourc
         return { title: row.name, status: "check", text: `기준이 첨부파일로만 있어 글을 싣지 못했다${files ? `: ${files}` : ""}. 원본 파일을 연다(일련번호 ${row.serial})` }
       }
       const note = ctx.date ? "⚠️ 현행 고시다. 기준일에 시행 중이던 고시는 따로 확인한다\n" : ""
-      const annexes = (doc.annexes ?? []).filter(a => terms.asked.some(w => textKey(a.title + a.content).includes(textKey(w)))).map(a => a.title).filter(Boolean)
-      const more = annexes.length ? `\n물음의 말이 별표에도 있다: ${annexes.slice(0, 8).join(", ")}` : ""
       const picked = ruleExcerpt(doc, terms, RULE_MAX)
       const how = `get_admin_rule 에 id ${row.serial}`
       const cut = picked?.omitted.length
         ? `\n✂️ 물음에 맞는 조항부터 골라 실었다. 싣지 않은 조항 ${picked.omitted.length}곳: ${picked.omitted.slice(0, OMITTED_MAX).join(" / ")}${picked.omitted.length > OMITTED_MAX ? " 등" : ""}. 전문을 연다: ${how}`
         : ""
       const body: Leg = picked
-        ? { title: `${row.name} — ${picked.matched.slice(0, 5).map(w => `'${w}'`).join(", ") || "관련 조항"}`, status: ctx.date ? "check" : "ok", text: note + dropRules(picked.text) + cut + more }
-        : { title: row.name, status: "check", text: `고시를 열었으나 물음의 말이 든 조항이 없다. 전문에서 확인한다: ${how}${more}` }
-      return ref.annex ? [body, ruleAnnexLeg(row.name, doc, ref.annex, note)] : body
+        ? { title: `${row.name} — ${picked.matched.slice(0, 5).map(w => `'${w}'`).join(", ") || "관련 조항"}`, status: ctx.date ? "check" : "ok", text: note + dropRules(picked.text) + cut }
+        : { title: row.name, status: "check", text: `고시를 열었으나 물음의 말이 든 조항이 없다. 전문에서 확인한다: ${how}` }
+      const found = annexExcerpt(doc, terms, FOUND_ANNEX_MAX, ref.annex)
+      return [
+        body,
+        ...(ref.annex ? [ruleAnnexLeg(row.name, doc, ref.annex, note)] : []),
+        ...(found ? [{ title: `${row.name} 별표 — ${found.titles.join(", ")}`, status: note ? "check" as const : "ok" as const, text: `${note}${found.text}${found.omitted ? `\n✂️ 별표에서 물음에 맞는 부분만 실었다. 싣지 않은 부분 ${found.omitted}곳. 전문을 연다: ${how}` : ""}` }] : []),
+      ]
     }),
   }
 }

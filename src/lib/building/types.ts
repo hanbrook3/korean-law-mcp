@@ -76,6 +76,8 @@ export interface BuildingTopic {
   /** 질문에서 이 쟁점을 알아보는 말. 긴 말일수록 점수가 높다 */
   words: readonly string[]
   articles: readonly ArticleRef[]
+  /** 물음에 words 가 있을 때만 더 싣는 조문. 조회 수를 셈한 대로 두려고 articles 에 이미 있는 법령에서만 고른다 */
+  articlesWhen?: ReadonlyArray<{ words: readonly string[]; articles: readonly ArticleRef[] }>
   /** 기준표가 별표에 있는 법령: "주차장법 시행령 별표 1". 번호 없는 별표는 "별표"로 끝낸다 */
   annexes?: readonly string[]
   /** 적지 않으면 건축 조례 전문에서 쟁점의 말로 찾는다 */

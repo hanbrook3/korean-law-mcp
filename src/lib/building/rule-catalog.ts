@@ -32,7 +32,7 @@ export const RULE_CATALOG: Readonly<Record<string, readonly CatalogRule[]>> = {
   height: [rule(AREA, "건축물의 높이", "높이")],
   basement: [rule(AREA, "지하층", "지하층", "지표면")],
   district_plan: [rule("도시·군관리계획수립지침", "지구단위계획", "도시군관리계획", "관리계획")],
-  parking: [rule("기계식주차장치의 안전기준 및 검사기준 등에 관한 규정", "출입구", "기계식")],
+  parking: [rule("기계식주차장치의 안전기준 및 검사기준 등에 관한 규정", "출입문", "기계식")],
   egress_stairs: [PRESSURE, TALL, ESCAPE],
   stairs_corridor: [INTERIOR],
   fire_compartment: [ESCAPE, SMOKE],

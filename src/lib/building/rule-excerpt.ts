@@ -8,12 +8,12 @@ import { splitSections } from "../admin-rule-keyword.js"
 import { nameKey } from "../law-search.js"
 import { excerpt } from "./words.js"
 
-interface Part { label: string; text: string; own: string; above: string; general: boolean }
+export interface Part { label: string; text: string; own: string; above: string; general: boolean }
 
 const PART_MAX = 1_800
 const GENERAL = /목적|적용\s*범위|정의|기준의\s*(?:효력|시행|특례)|경과\s*조치|재검토|다른\s*법령과의\s*관계|시행일/
-const keyOf = (s: string) => nameKey(s).toLowerCase()
-const headOf = (text: string) => text.trim().split("\n")[0].slice(0, 60)
+export const keyOf = (s: string) => nameKey(s).toLowerCase()
+export const headOf = (text: string) => text.trim().split("\n")[0].slice(0, 60)
 
 function partsOf(doc: AdminRuleDoc): Part[] {
   const parsed = doc.parsed ??= parseAdminRuleArticles(doc.articlesText)
@@ -41,17 +41,18 @@ export interface RuleTerms {
   usual: readonly string[]
 }
 
-export interface RuleExcerpt { text: string; matched: string[]; omitted: string[] }
+export interface RuleExcerpt { text: string; matched: string[]; omitted: string[]; shown: ReadonlyMap<Part, string> }
 
 /** 맞는 조항이 하나도 없으면 null */
-export function ruleExcerpt(doc: AdminRuleDoc, terms: RuleTerms, max: number): RuleExcerpt | null {
-  const parts = partsOf(doc)
+export const ruleExcerpt = (doc: AdminRuleDoc, terms: RuleTerms, max: number): RuleExcerpt | null => pickParts(partsOf(doc), terms, max)
+
+export function pickParts(parts: readonly Part[], terms: RuleTerms, max: number): RuleExcerpt | null {
   const weight = new Map([...terms.usual.map(w => [keyOf(w), 1] as const), ...terms.asked.map(w => [keyOf(w), 2] as const)].filter(([w]) => w))
   const words = [...weight.keys()]
   // 모든 조항에 나오는 말은 가르는 힘이 없다
   const rare = new Map(words.map(w => [w, Math.log(1 + parts.length / (1 + parts.filter(p => p.own.includes(w)).length))]))
   const scored = parts.map((part, i) => {
-    const score = words.reduce((sum, w) => sum + weight.get(w)! * rare.get(w)! * (part.own.includes(w) ? 1 : part.above.includes(w) ? 0.6 : 0), 0)
+    const score = words.reduce((sum, w) => sum + weight.get(w)! * rare.get(w)! * (part.own.includes(w) ? (keyOf(part.label).includes(w) ? 1.5 : 1) : part.above.includes(w) ? 0.6 : 0), 0)
     return { part, i, score: part.general ? score * 0.2 : score }
   }).filter(s => s.score > 0)
   if (scored.length === 0) return null
@@ -64,6 +65,7 @@ export function ruleExcerpt(doc: AdminRuleDoc, terms: RuleTerms, max: number): R
     left -= text.length
   }
   return {
+    shown: new Map([...shown].map(([i, t]) => [parts[i], t])),
     text: [...shown].sort((a, b) => a[0] - b[0]).map(([, t]) => t).join("\n\n"),
     matched: words.filter(w => [...shown.keys()].some(i => parts[i].own.includes(w))),
     omitted: parts.filter((p, i) => !shown.has(i) && !p.general).map(p => p.label),
