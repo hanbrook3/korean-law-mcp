@@ -5,7 +5,7 @@
 import type { AdminRuleRef } from "./types.js"
 
 export interface CatalogRule extends AdminRuleRef {
-  /** 물음에 이 가운데 하나가 있으면 연다. 본문에서도 그 말을 먼저 찾는다 */
+  /** 물음에 이 가운데 하나가 있으면 연다 */
   words: readonly string[]
 }
 
