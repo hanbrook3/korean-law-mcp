@@ -76,7 +76,7 @@ export function pickCatalog(topic: BuildingTopic, query: string, max: number): C
 }
 
 /** 기관 안 주차장 운영규정처럼 설계 기준이 아닌 것이 제목 검색에 많이 걸린다 */
-const DESIGN_ORG = /국토교통부|소방청|국립소방연구원|보건복지부|기후에너지환경부|산업통상부|행정안전부|과학기술정보통신부/
+const DESIGN_ORG = /국토교통부|소방청|국립소방연구원|보건복지부|기후에너지환경부|산업통상부|행정안전부|과학기술정보통신부|교육부|국가유산청/
 const NOT_DESIGN = /기준시가|가격|표준계약서|인증기관|시험기관|위탁기관|지정 고시|지정고시|통계|수수료|운영세칙|선정지침|회계|임대료|공모|성능인증 및 제품검사|형식승인|우수품질인증/
 
 export const designRules = (rows: readonly AdminRuleVersion[]): AdminRuleVersion[] =>

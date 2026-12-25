@@ -30,6 +30,17 @@ describe("쟁점 알아보기", () => {
     ["주거약자용 주택 의무건설 비율", "accessible_housing"],
     ["교통약자 이동편의시설", "mobility"],
     ["장애인복지시설 설치기준", "welfare_facility"],
+    ["교통영향평가 대상인지", "traffic_impact"],
+    ["소규모 환경영향평가 면적", "environment_impact"],
+    ["재해영향평가 협의 대상", "disaster_impact"],
+    ["지하 굴착깊이 12m 지하안전평가", "underground_safety"],
+    ["매장문화재 지표조사", "heritage_impact"],
+    ["경관심의 대상 건축물", "landscape_review"],
+    ["교육환경평가 대상", "education_env"],
+    ["사업성검토용 영향평가 심의대상 정리", "impact_overview"],
+    ["건축물 안전영향평가", "permit_approval"],
+    ["건축협정 건폐율 완화", "special_district"],
+    ["조경 면적", "landscape"],
     ["용도지역이 둘 이상 걸치는 대지 건폐율", "zone_split"],
   ])("%s → %s", (query, id) => {
     expect(matchTopics(query)[0]?.id).toBe(id)
@@ -160,6 +171,12 @@ describe("조례 이름 가리기", () => {
     ["유니버설디자인", "김포시 공공디자인 조례", true],
     ["편의시설", "경기도 장애인 편의시설 설치 도민촉진단 지원 조례", false],
     ["주택", "서울특별시 주택 조례", true],
+    ["경관", "김포시 경관 조례", true],
+    ["경관", "서울특별시동작구 경관(도시디자인)조례", true],
+    ["경관", "김포시 자연경관 보전을 위한 조례", false],
+    ["경관", "서울특별시 성동구 건축물 옥상 공공성 강화를 위한 경관 지원 조례", false],
+    ["교통영향평가", "경기도 교통영향평가 대상사업 및 범위에 관한 조례", true],
+    ["환경영향평가", "경기도 환경영향평가 조례", true],
   ] as const)("%s: %s", (kind, name, ok) => expect(kindMatches(kind, nameKey(name))).toBe(ok))
 })
 

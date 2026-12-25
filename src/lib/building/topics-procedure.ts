@@ -32,7 +32,7 @@ export const PROCEDURE_TOPICS: readonly BuildingTopic[] = [
   },
   {
     id: "permit_approval", label: "건축허가·사업계획승인·건축심의",
-    words: ["건축허가", "사업계획승인", "건축심의", "건축위원회", "착공신고", "인허가", "안전영향평가", "교통영향평가", "지하안전", "특별건축구역"],
+    words: ["건축허가", "사업계획승인", "건축심의", "건축위원회", "착공신고", "인허가", "안전영향평가"],
     articles: [
       ["건축법", "제11조", "건축허가"], ["건축법", "제4조의2", "건축위원회의 건축 심의 등"],
       ["건축영", "제8조", "건축허가"], ["건축영", "제5조의5", "지방건축위원회"],
@@ -41,7 +41,7 @@ export const PROCEDURE_TOPICS: readonly BuildingTopic[] = [
     articlesWhen: [{ words: ["안전영향평가"], articles: [["건축법", "제13조의2", "건축물 안전영향평가"], ["건축영", "제10조의3", "건축물 안전영향평가"]] }],
     ordinances: [{ kind: "건축", titles: ["심의 대상", "심의대상", "기능"], upper: true }],
     search: ["건축허가", "사업계획승인"],
-    related: ["accessibility", "bf_certification"],
+    related: ["impact_overview", "accessibility", "bf_certification"],
     needs: ["세대수", "용도지역", "주택과 주택 외 시설의 연면적 비율", "층수·연면적", "정비사업 여부"],
     cautions: ["심의 대상은 지자체 건축조례와 공고로 정한다. 전국 공통 수치로 단정하지 않는다"],
   },

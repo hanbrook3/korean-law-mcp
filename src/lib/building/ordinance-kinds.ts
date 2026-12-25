@@ -35,6 +35,9 @@ export const KIND: Record<OrdinanceKind, KindSpec> = {
   이동편의: { word: "교통약자", name: /이동편의시설.*조례$/, dedicated: true, upper: true },
   주거약자: { word: "주거약자", name: /주거약자.*조례$/, dedicated: true, upper: true },
   유니버설디자인: { word: "디자인", name: /(?:유니버설|범용|모두를위한|공공).*디자인.*조례$/, broad: /공공디자인/, broadWords: ["유니버설", "범용디자인", "무장애", "장애인"], not: /우수디자인|공모/, dedicated: true, upper: true },
+  교통영향평가: { word: "교통영향평가", name: /교통영향평가.*조례$/, dedicated: true, upper: true },
+  환경영향평가: { word: "환경영향평가", name: /환경영향평가.*조례$/, dedicated: true, upper: true },
+  경관: { word: "경관", name: /(?<!자연|야간|농업)경관(?:\(.+\))?(?:관리|에관한|기본)?조례$/, upper: true },
 }
 
 /** 한 쟁점만 다루는 조례에서 설계 기준이 아닌 조문 */

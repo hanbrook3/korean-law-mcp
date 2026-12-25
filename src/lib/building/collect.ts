@@ -75,6 +75,7 @@ async function withProvince(ctx: ReviewContext, plan: RegionPlan): Promise<Regio
 }
 
 function ordinanceSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan, words: readonly string[]): Source[] {
+  if (ordinancesOf(input.topic).length === 0) return []
   const check = (text: string) => [fixed({ title: "지자체 조례", status: "check", text })]
   if (!input.region) return check("대지 위치(region)가 없어 조회하지 않았다. 실제 적용값은 조례에 있으므로 시·도와 시·군·구를 넣어 다시 조회한다")
   if (plan.levels.length === 0) return check(`'${input.region}'에서 지자체 이름을 알아보지 못했다. 시·도와 시·군·구를 넣어 다시 조회한다`)

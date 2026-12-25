@@ -71,9 +71,10 @@ export const RULE_CATALOG: Readonly<Record<string, readonly CatalogRule[]>> = {
   design_change: [DRAWINGS, DONATION],
   permit_approval: [
     rule("건축위원회 심의 기준", "심의", "심의", "건축위원회"), rule("건축물 안전영향평가 세부기준", "안전영향평가", "안전영향평가"),
-    rule("교통영향평가 지침", "대상", "교통영향평가"), rule("지하안전관리 업무지침", "지하안전평가", "지하안전", "굴착"),
-    rule("특별건축구역 운영 가이드라인", "특례", "특별건축구역"), rule("오피스텔 건축기준", "오피스텔", "오피스텔"), DRAWINGS, DONATION, DEMOLITION,
+    rule("오피스텔 건축기준", "오피스텔", "오피스텔"), DRAWINGS, DONATION, DEMOLITION,
   ],
+  special_district: [rule("특별건축구역 운영 가이드라인", "특례", "특별건축구역")],
+  landscape_review: [rule("건축위원회 심의 기준", "심의", "건축위원회", "건축심의")],
   use_approval: [DEFECT],
   supervision: [rule("주택건설공사 감리자지정기준", "감리자", "감리자지정", "지정기준"), DEMOLITION],
   structure: [

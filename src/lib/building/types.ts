@@ -39,6 +39,21 @@ export const BUILDING_LAWS = {
   소방영: ["소방시설 설치 및 관리에 관한 법률 시행령", "시행령"],
   친환경차법: ["환경친화적 자동차의 개발 및 보급 촉진에 관한 법률", "법률"],
   친환경차영: ["환경친화적 자동차의 개발 및 보급 촉진에 관한 법률 시행령", "시행령"],
+  교통법: ["도시교통정비 촉진법", "법률"],
+  교통영: ["도시교통정비 촉진법 시행령", "시행령"],
+  환경법: ["환경영향평가법", "법률"],
+  환경영: ["환경영향평가법 시행령", "시행령"],
+  재해법: ["자연재해대책법", "법률"],
+  재해영: ["자연재해대책법 시행령", "시행령"],
+  지하법: ["지하안전관리에 관한 특별법", "법률"],
+  지하영: ["지하안전관리에 관한 특별법 시행령", "시행령"],
+  유산법: ["국가유산영향진단법", "법률"],
+  유산영: ["국가유산영향진단법 시행령", "시행령"],
+  문화유산법: ["문화유산의 보존 및 활용에 관한 법률", "법률"],
+  경관법: ["경관법", "법률"],
+  경관영: ["경관법 시행령", "시행령"],
+  교육환경법: ["교육환경 보호에 관한 법률", "법률"],
+  교육환경영: ["교육환경 보호에 관한 법률 시행령", "시행령"],
 } as const satisfies Record<string, readonly [string, LawTier]>
 
 export type BuildingLawKey = keyof typeof BUILDING_LAWS
@@ -49,6 +64,7 @@ export type ArticleRef = readonly [law: BuildingLawKey, jo: string, title: strin
 export type OrdinanceKind =
   | "도시계획" | "건축" | "주차장" | "주택" | "녹색건축" | "친환경차"
   | "편의시설" | "BF인증" | "장애인주차" | "이동편의" | "주거약자" | "유니버설디자인"
+  | "교통영향평가" | "환경영향평가" | "경관"
 
 export interface OrdinanceRef {
   kind: OrdinanceKind
@@ -68,7 +84,7 @@ export interface AdminRuleRef {
   annex?: string
 }
 
-export type Ministry = "molit" | "nfa" | "mohw" | "me" | "motie"
+export type Ministry = "molit" | "nfa" | "mohw" | "me" | "motie" | "mois" | "moe" | "khs"
 
 export interface BuildingTopic {
   id: string
@@ -80,7 +96,7 @@ export interface BuildingTopic {
   articlesWhen?: ReadonlyArray<{ words: readonly string[]; articles: readonly ArticleRef[] }>
   /** 기준표가 별표에 있는 법령: "주차장법 시행령 별표 1". 번호 없는 별표는 "별표"로 끝낸다 */
   annexes?: readonly string[]
-  /** 적지 않으면 건축 조례 전문에서 쟁점의 말로 찾는다 */
+  /** 적지 않으면 건축 조례 전문에서 쟁점의 말로 찾는다. 조례에 맡긴 것이 없는 쟁점은 빈 목록으로 둔다 */
   ordinances?: readonly OrdinanceRef[]
   adminRules?: readonly AdminRuleRef[]
   /** 이 쟁점을 검토할 때 함께 봐야 하는 쟁점 id */
