@@ -96,6 +96,8 @@ export interface BuildingTopic {
   articlesWhen?: ReadonlyArray<{ words: readonly string[]; articles: readonly ArticleRef[] }>
   /** 기준표가 별표에 있는 법령: "주차장법 시행령 별표 1". 번호 없는 별표는 "별표"로 끝낸다 */
   annexes?: readonly string[]
+  /** 긴 법령 별표에서 용도보다 먼저 실을 부분을 가르는 말. 별표가 용도가 아니라 지역이나 사업으로 나뉠 때 적는다 */
+  annexFocus?: readonly string[]
   /** 적지 않으면 건축 조례 전문에서 쟁점의 말로 찾는다. 조례에 맡긴 것이 없는 쟁점은 빈 목록으로 둔다 */
   ordinances?: readonly OrdinanceRef[]
   adminRules?: readonly AdminRuleRef[]

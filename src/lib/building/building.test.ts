@@ -6,7 +6,7 @@ import { fixedCalls, readBudget, ruleCalls, rulePlan } from "./budget.js"
 import { ANNEX_REF_RE } from "./annexes.js"
 import { tablesToText } from "./annex-table.js"
 import { kindMatches } from "./ordinance-kinds.js"
-import { citedAnnexes, pickArticles, splitBundle } from "./ordinances.js"
+import { citedAnnexes, pickArticles, splitBundle, unopenedAnnexes } from "./ordinances.js"
 import { focusExcerpt, tidy, useWords } from "./words.js"
 import { nameKey } from "../law-search.js"
 import { pickRelevant, splitItems } from "./relevance.js"
@@ -178,6 +178,14 @@ describe("조례 이름 가리기", () => {
     ["교통영향평가", "경기도 교통영향평가 대상사업 및 범위에 관한 조례", true],
     ["환경영향평가", "경기도 환경영향평가 조례", true],
   ] as const)("%s: %s", (kind, name, ok) => expect(kindMatches(kind, nameKey(name))).toBe(ok))
+})
+
+describe("조례 별표", () => {
+  it("조문이 가리킨 별표 가운데 열지 않은 것만 알린다", () => {
+    expect(unopenedAnnexes(["1", "2"], "경기도 교통영향평가 대상사업 및 범위에 관한 조례 [별표 2] 교통영향평가 대상사업의 범위 (제3조관련)")).toEqual(["1"])
+    expect(unopenedAnnexes(["1", "1의2"], "가 조례 [별표 1의2] 기준")).toEqual(["1"])
+    expect(unopenedAnnexes(["3"], "나 조례 별표 3")).toEqual([])
+  })
 })
 
 describe("조례 조문 고르기", () => {

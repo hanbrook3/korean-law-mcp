@@ -34,7 +34,7 @@ export function lawAnnexLegs(ctx: ReviewContext, topic: BuildingTopic, words: re
     tier: tierOf(law), title: refs.join(", "),
     work: async () => {
       const legs: Leg[] = []
-      for (const ref of refs) legs.push(...await guard(ref, () => annexLeg(ctx, ref, words, uses)))
+      for (const ref of refs) legs.push(...await guard(ref, () => annexLeg(ctx, ref, words, [...(topic.annexFocus ?? []), ...uses])))
       return legs
     },
   }))

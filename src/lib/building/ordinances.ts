@@ -72,6 +72,15 @@ async function annexLeg(ctx: ReviewContext, row: Row, titles: string[], pattern:
   return { title, status: "check", text: `별표 파일에서 해당 기준을 가려내지 못했다. 앞부분만 싣는다\n${clip(text, 1_500, how)}` }
 }
 
+/** 조문이 따르라고 한 별표 가운데 연 것을 뺀다 */
+export const unopenedAnnexes = (cited: readonly string[], opened: string): string[] =>
+  cited.filter(no => !new RegExp(`(?:별표[^\\d]*|·|\\s)${no}(?!\\d|의)`).test(opened))
+
+const citedLeg = (row: Row, head: string, nos: readonly string[]): Leg => ({
+  title: `${head} 별표 ${nos.join("·")}`, status: "check",
+  text: `위 조문이 이 별표를 따르게 한다. 아직 열지 않았다: ${nos.map(no => `get_annexes(lawName="${row.name}", annexNo="${no}")`).join(", ")}`,
+})
+
 type Picked = { how: "title" | "whole" | "body"; articles: Article[] }
 
 /** 제목으로 찾고, 없으면 전용 조례는 앞 조문부터, 그 밖의 조례는 본문에서 쟁점의 말로 찾는다 */
@@ -115,9 +124,9 @@ async function readOrdinance(ctx: ReviewContext, row: Row, ref: OrdinanceRef, wo
     const titles = toArray<{ 별표제목?: unknown }>(svc.별표?.별표단위).map(u => String(u?.별표제목 ?? "").trim())
     const leg = await annexLeg(ctx, row, titles, ref.annex, cited)
     if (leg) legs.push(leg)
-  } else if (cited.length > 0) {
-    legs.push({ title: `${head} 별표 ${cited.join("·")}`, status: "check", text: `위 조문이 이 별표를 따르게 한다. 아직 열지 않았다: ${cited.map(no => `get_annexes(lawName="${row.name}", annexNo="${no}")`).join(", ")}` })
-  }
+    const rest = leg ? unopenedAnnexes(cited, leg.title) : []
+    if (rest.length > 0) legs.push(citedLeg(row, head, rest))
+  } else if (cited.length > 0) legs.push(citedLeg(row, head, cited))
   if (legs.length > 0) return legs
   if (all.length === 0) return [{ title: head, status: "check", text: "조례는 찾았으나 조문을 읽지 못했다" }]
   return [{ title: head, status: "absent", text: `조문 ${all.length}개를 모두 훑었으나 이 쟁점의 말이 든 조문이 없다. 조례에 따로 정한 것이 없으면 상위법 기준을 적용한다` }]
