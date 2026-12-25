@@ -180,6 +180,16 @@ describe("조례 이름 가리기", () => {
   ] as const)("%s: %s", (kind, name, ok) => expect(kindMatches(kind, nameKey(name))).toBe(ok))
 })
 
+describe("긴 별표에서 먼저 실을 부분", () => {
+  it("띄어 쓴 법령 이름으로도 부분을 고른다", () => {
+    const part = (n: number, head: string) => `${n}. ${head}\n${"기준 ".repeat(200)}`
+    const text = ["머리", part(1, "「국토의 계획 및 이용에 관한 법률」 적용지역"), part(2, "「산지관리법」 적용지역"), part(3, "「수도법」 공동주택")].join("\n")
+    const { text: shown, omitted } = focusExcerpt(text, [], ["국토의 계획 및 이용에 관한 법률"], 900)
+    expect(shown).toContain("1. 「국토의")
+    expect(omitted.join()).toContain("산지관리법")
+  })
+})
+
 describe("조례 별표", () => {
   it("조문이 가리킨 별표 가운데 열지 않은 것만 알린다", () => {
     expect(unopenedAnnexes(["1", "2"], "경기도 교통영향평가 대상사업 및 범위에 관한 조례 [별표 2] 교통영향평가 대상사업의 범위 (제3조관련)")).toEqual(["1"])

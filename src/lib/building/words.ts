@@ -9,8 +9,9 @@ export const topicWords = (topic: BuildingTopic, keyword?: string): string[] =>
 /** 두 글자 말은 띄어쓰기를 지우고 찾으면 "캐노피가 설치되어"가 "가설"에 걸린다 */
 const textFor = (text: string, word: string): string => (word.length <= 2 ? text : nameKey(text)).toLowerCase()
 
+/** 글의 띄어쓰기를 지우고 견주므로 찾는 말의 띄어쓰기도 지운다 */
 export function mentions(text: string, words: readonly string[]): number {
-  return words.reduce((sum, w) => sum + (textFor(text, w).split(w).length - 1), 0)
+  return words.reduce((sum, w) => sum + (textFor(text, w).split(textFor(w, w)).length - 1), 0)
 }
 
 /** 물음에 든 건축물 용도. 긴 별표에서 그 용도의 부분을 먼저 싣는 데 쓴다 */
