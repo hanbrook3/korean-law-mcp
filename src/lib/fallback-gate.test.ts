@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createFallbackGate, fallbackDeniedMessage } from "./fallback-gate.js"
+import { createFallbackGate, fallbackDeniedMessage, takeWithGrace } from "./fallback-gate.js"
 
 const T0 = 1_700_000_000_000
 const gate = (o: Partial<Parameters<typeof createFallbackGate>[0]> = {}) =>
@@ -151,4 +151,159 @@ describe("fallbackDeniedMessage", () => {
     expect(fallbackDeniedMessage({ ok: false, scope: "client-daily", retryAfterSec: 9 }, 60, 3000))
       .toMatch(/3000 tool calls per 24h per client.*Retry in 9s.*own key/)
   })
+})
+
+it("waits briefly for a shared token without bypassing the daily or client limit", async () => {
+  const g = gate({ rpm: 120, burst: 1, dailyCap: 2 })
+  let now = T0
+  let waits = 0
+  const wait = async (ms: number) => { now += ms; waits++ }
+  const take = () => takeWithGrace(g, "user", 1, () => false, wait, () => now)
+  expect((await take()).ok).toBe(true)
+  expect((await take()).ok).toBe(true)
+  expect(waits).toBe(1)
+  expect(await take()).toMatchObject({ ok: false, scope: "daily" })
+  expect(g.used(now)).toBe(2)
+  const slow = gate({ rpm: 5, burst: 1 })
+  slow.take("user", 1, now)
+  expect(await takeWithGrace(slow, "user", 1, () => false, wait, () => now)).toMatchObject({ scope: "minute" })
+  expect(waits).toBe(2)
+})
+
+describe("directory calls sharing the public minute limit", () => {
+  const busy = () => gate({ rpm: 300, burst: 20, dailyCap: 216_000, perClientRpm: 60, perClientBurst: 60 })
+  it("keeps the next refill for a waiting directory call under continuous traffic", async () => {
+    const g = busy()
+    let now = T0
+    expect(g.take("cloud", 20, now).ok).toBe(true)
+    const wait = async (ms: number) => {
+      for (let t = 200; t <= ms; t += 200) g.take("cloud", 1, now + t)
+      now += ms
+    }
+    const result = await takeWithGrace(g, { ip: "gpt", directory: true }, 1, () => false, wait, () => now)
+    expect(result.ok).toBe(true)
+    expect(now - T0).toBeLessThanOrEqual(1000)
+    expect(g.used(now)).toBe(20 + Math.floor((now - T0) / 200))
+    expect(g.take("cloud", 1, now)).toMatchObject({ scope: "minute" })
+  })
+
+  it("shares batch, IP and daily limits and releases cancelled reservations", async () => {
+    const g = gate({ rpm: 300, burst: 5, dailyCap: 6, perClientRpm: 2, perClientBurst: 2 })
+    let now = T0
+    const wait = async (ms: number) => { now += ms }
+    const take = (ip: string, count: number, cancel = false) =>
+      takeWithGrace(g, { ip, directory: true }, count, () => cancel, wait, () => now)
+    for (const ip of ["a", "b"]) expect(g.take(ip, 2, now).ok).toBe(true)
+    g.take("c", 1, now)
+    expect(await take("a", 1)).toMatchObject({ scope: "client" })
+    expect(await take("gpt", 3)).toMatchObject({ scope: "batch" })
+    expect(now).toBe(T0)
+    expect(await take("gpt", 1, true)).toMatchObject({ scope: "minute" })
+    expect(g.used(now)).toBe(5)
+    expect(g.take("cloud", 1, now).ok).toBe(true)
+    expect(await take("gpt", 1)).toMatchObject({ scope: "daily" })
+    expect(g.used(now)).toBe(6)
+  })
+})
+
+it("serves a directory burst in refill order, without increasing 300 RPM or starving the cloud", async () => {
+  const g = createFallbackGate({ rpm: 300, burst: 20, dailyCap: 216_000, perClientRpm: 60, perClientBurst: 60 })
+  let now = T0
+  expect(g.take("cloud", 20, now).ok).toBe(true)
+  const queue: { ms: number; done: () => void }[] = []
+  const wait = (ms: number) => new Promise<void>(done => queue.push({ ms, done }))
+  const request = () => takeWithGrace(g, { ip: "gpt", directory: true }, 1, () => false, wait, () => now)
+  const calls = Array.from({ length: 10 }, request)
+  expect(queue).toHaveLength(10)
+  for (const [i, item] of queue.entries()) {
+    expect(item.ms).toBeLessThanOrEqual(2000)
+    now = T0 + item.ms
+    expect(g.take("cloud", 1, now).ok).toBe(false)
+    item.done()
+    expect((await calls[i]).ok).toBe(true)
+    expect(g.used(now)).toBe(21 + i)
+  }
+  expect(g.take("cloud", 1, T0 + 2200).ok).toBe(true)
+  expect(g.used(T0 + 2200)).toBe(31)
+})
+
+it("lets an ordinary caller wait through a directory burst without dispatching twice", async () => {
+  const g = gate({ rpm: 300, burst: 20, dailyCap: 216_000, perClientRpm: 60, perClientBurst: 60 })
+  let now = T0
+  g.take("cloud", 20, now)
+  let resume!: () => void
+  const directory = takeWithGrace(g, { ip: "gpt", directory: true }, 8, () => false,
+    () => new Promise<void>(done => { resume = done }), () => now)
+  const ordinary = await takeWithGrace(g, "cloud", 1, () => false, async ms => {
+    now += ms
+    if (now - T0 >= 1602) { resume(); await directory }
+  }, () => now)
+  expect(ordinary.ok).toBe(true)
+  expect((await directory).ok).toBe(true)
+  expect(now - T0).toBeLessThanOrEqual(3000)
+  expect(g.used(now)).toBe(29)
+})
+
+it("releases the ordinary reservation on disconnect without charging or starving the next caller", async () => {
+  const g = gate({ rpm: 60, burst: 1, perClientRpm: 0, dailyCap: 10 })
+  let now = T0
+  g.take("cloud", 1, now)
+  const result = await takeWithGrace(g, "user", 1, () => true, async ms => {
+    now += ms
+    expect(g.take("fresh", 1, now).ok).toBe(false)
+  }, () => now)
+  expect(result).toMatchObject({ scope: "minute" })
+  expect(now - T0).toBe(1000)
+  expect(g.used(now)).toBe(1)
+  expect(g.take("fresh", 1, now).ok).toBe(true)
+})
+
+it("does not hold an ordinary caller past three seconds", async () => {
+  const g = gate({ rpm: 60, burst: 4, perClientRpm: 0 })
+  g.take("cloud", 4, T0)
+  const wait = async () => { throw new Error("must not wait for four refills") }
+  const result = await takeWithGrace(g, "user", 4, () => false, wait, () => T0)
+  expect(result).toMatchObject({ scope: "minute", retryAfterSec: 4 })
+})
+
+it("protects ordinary refills in arrival order at 300 RPM, even with traffic between wakes", async () => {
+  const g = gate({ rpm: 300, burst: 20, perClientRpm: 0 })
+  let now = T0
+  g.take("first", 20, now)
+  const waiting: { ms: number; wake: () => void }[] = []
+  const wait = (ms: number) => new Promise<void>(wake => waiting.push({ ms, wake }))
+  const calls = Array.from({ length: 5 }, (_, i) => takeWithGrace(g, String(i), 1, () => false, wait, () => now))
+  for (const [i, item] of waiting.entries()) {
+    expect(item.ms).toBeLessThanOrEqual((i + 1) * 200 + 2)
+    now = T0 + item.ms
+    expect(g.take("fresh", 1, now).ok).toBe(false)
+    item.wake()
+    expect((await calls[i]).ok).toBe(true)
+  }
+  expect(g.used(now)).toBe(0) // Disabled daily cap.
+  expect(g.take("fresh", 1, T0 + 1201).ok).toBe(true)
+})
+
+it("returns only the shared minute token on a local hit and retains client and daily accounting", () => {
+  const g = gate({ rpm: 300, burst: 1, perClientRpm: 1, perClientBurst: 1, dailyCap: 2 })
+  expect(g.take("a", 1, T0).ok).toBe(true)
+  g.refundCachedCall()
+  expect(g.take("a", 1, T0)).toMatchObject({ scope: "client" })
+  expect(g.take("b", 1, T0).ok).toBe(true)
+  g.refundCachedCall()
+  expect(g.take("c", 1, T0)).toMatchObject({ scope: "daily" })
+  expect(g.used(T0)).toBe(2)
+})
+
+it("rechecks client quota after waiting and never spends the same refill twice", async () => {
+  const g = gate({ rpm: 300, burst: 1, perClientRpm: 1, perClientBurst: 1, dailyCap: 5 })
+  g.take("fill", 1, T0)
+  let now = T0
+  const verdict = await takeWithGrace(g, "user", 1, () => false, async ms => {
+    now += ms
+    expect(g.take("user", 1, now, true).ok).toBe(true)
+  }, () => now)
+  expect(verdict).toMatchObject({ scope: "client" })
+  expect(g.used(now)).toBe(2)
+  expect(g.take("next", 1, now)).toMatchObject({ scope: "minute" })
 })

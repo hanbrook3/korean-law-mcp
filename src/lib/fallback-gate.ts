@@ -42,9 +42,15 @@ export type FallbackVerdict =
   /** 켜진 한도의 용량(maxBatch)보다 큰 배치. 기다려도 통과하지 못하므로 재시도 초가 없다 */
   | { ok: false; scope: "batch"; calls: number; maxBatch: number }
 
+interface Ticket { count: number }
+
 export interface FallbackGate {
+  refundCachedCall(): void
+  enqueue(count: number): { ticket: Ticket; delay: () => number; leave: () => void } | undefined
   /** n = 이 요청이 소모하는 tools/call 개수 (배치는 개수만큼 서버 키를 쓴다) */
-  take(client: string, n: number, now?: number): FallbackVerdict
+  take(client: string, n: number, now?: number, redeem?: boolean | Ticket): FallbackVerdict
+  holdRefill(n: number, now: number): { ms: number; release: () => void } | undefined
+  used(now?: number): number
   sweep(now?: number): void
   /** 24시간 창 안에서 서버 키를 많이 쓴 클라이언트 (많은 순) */
   top(n: number, now?: number): Array<{ client: string; count: number; shared: boolean }>
@@ -53,6 +59,20 @@ export interface FallbackGate {
 export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   const perClient = createKeyedTokenBuckets(opts.perClientRpm, opts.perClientBurst)
   const minute = createTokenBucket(opts.rpm, opts.burst)
+  // A directory call cannot bring its own key. Protect its next refill only
+  // while waiting. Limit priority to 20% of sustained refills under contention.
+  const maxHeld = Math.min(10, opts.burst, Math.floor(opts.rpm / 30))
+  const priority = createTokenBucket(opts.rpm / 5, maxHeld)
+  let held = 0
+  const queue = new Set<Ticket>()
+  function aheadOf(ticket?: Ticket): number {
+    let ahead = held
+    for (const entry of queue) {
+      if (entry === ticket) break
+      ahead += entry.count
+    }
+    return ahead
+  }
   const day = createDailyCap(opts.dailyCap)
   const perDay = opts.perClientDaily ?? 0
   const isShared = opts.isShared ?? (() => false)
@@ -70,7 +90,23 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
   )
 
   return {
-    take(client, n, now = Date.now()) {
+    refundCachedCall: minute.refund,
+    enqueue(count) {
+      if (queue.size >= 16 || opts.rpm <= 0) return
+      const ticket = { count }
+      queue.add(ticket)
+      return {
+        ticket,
+        delay: () => minute.waitMs(aheadOf(ticket) + count),
+        leave: () => queue.delete(ticket),
+      }
+    },
+    holdRefill(n, now) {
+      if (held + n > maxHeld || !priority.take(n, now).ok) return
+      held += n
+      return { ms: Math.min(2000, Math.ceil(held * 60_000 / opts.rpm) + 2), release: () => { held -= n } }
+    },
+    take(client, n, now = Date.now(), redeem = false) {
       const maxBatch = Math.min(capacity, perDay > 0 && !isShared(client) ? perDay : Infinity)
       if (n > maxBatch) return { ok: false, scope: "batch", calls: n, maxBatch }
       const today = usage(client, now)
@@ -80,7 +116,7 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
       }
       const mine = perClient.take(client, n, now)
       if (!mine.ok) return { ok: false, scope: "client", retryAfterSec: mine.retryAfterSec }
-      const shared = minute.take(n, now)
+      const shared = minute.take(n, now, redeem === true ? 0 : aheadOf(redeem || undefined))
       if (!shared.ok) {
         perClient.refund(client, n)
         return { ok: false, scope: "minute", retryAfterSec: shared.retryAfterSec }
@@ -99,6 +135,7 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
       }
       return { ok: true }
     },
+    used: day.used,
     sweep(now = Date.now()) {
       perClient.sweep(now)
       for (const [client, u] of used) if (now >= u.resetAt) used.delete(client)
@@ -107,6 +144,49 @@ export function createFallbackGate(opts: FallbackGateOptions): FallbackGate {
       return [...used].filter(([, u]) => now < u.resetAt).sort((a, b) => b[1].count - a[1].count).slice(0, n)
         .map(([client, u]) => ({ client, count: u.count, shared: isShared(client) }))
     },
+  }
+}
+
+/** Wait only for shared refills. No SDK work has started yet. */
+export async function takeWithGrace(
+  gate: FallbackGate, client: string | { ip: string; directory: boolean }, count: number, disconnected: () => boolean,
+  wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
+  now = Date.now,
+): Promise<FallbackVerdict> {
+  const ip = typeof client === "string" ? client : client.ip
+  const first = gate.take(ip, count, now())
+  if (first.ok || first.scope !== "minute") return first
+  // The ordinary retry pool may already be full. Reservations have their own
+  // bound (at most 10 calls and 2 seconds), and never grant a token by themselves.
+  if (typeof client !== "string" && client.directory) {
+    const hold = gate.holdRefill(count, now())
+    if (hold) {
+      try {
+        await wait(hold.ms)
+        return disconnected() ? first : gate.take(ip, count, now(), true)
+      } finally {
+        hold.release()
+      }
+    }
+  }
+  // Reserve only the refills ahead of this caller. A ticket is not a grant:
+  // check all quotas again after a wake, including any new directory holds.
+  if (first.retryAfterSec > 3) return first
+  const slot = gate.enqueue(count)
+  if (!slot) return first
+  const deadline = now() + 3000
+  try {
+    let verdict: FallbackVerdict = first
+    while (!verdict.ok && verdict.scope === "minute") {
+      const delay = Math.max(10, slot.delay())
+      if (now() + delay > deadline) break
+      await wait(delay)
+      if (disconnected()) break
+      verdict = gate.take(ip, count, now(), slot.ticket)
+    }
+    return verdict
+  } finally {
+    slot.leave()
   }
 }
 

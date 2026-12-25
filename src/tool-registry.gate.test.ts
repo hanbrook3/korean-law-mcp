@@ -164,12 +164,33 @@ describe("public directory tools", () => {
         "search_tax_tribunal_decisions", "search_english_law", "applicable_law", "cite_check", "verify_citations"]) {
         expect(names).toContain(name)
       }
+      const internal = ["discover_tools", "execute_tool", "legal_analysis", "legal_research"]
+      expect(names.sort()).toEqual(allTools.map(t => t.name).filter(n => !internal.includes(n)).sort())
       for (const t of tools) {
+        expect(t.title).toBeTruthy()
+        expect(t.inputSchema.properties).not.toHaveProperty("outputPath")
+        expect(t.description).not.toContain("outputPath")
         expect(t.description).toBeTruthy()
         expect(t.inputSchema.properties).not.toHaveProperty("apiKey")
-        expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: true })
+        expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: !["parse_jo_code", "get_external_links", "analyze_document"].includes(t.name) })
       }
-      for (const name of ["execute_tool", "discover_tools", "parse_jo_code", "legal_analysis", "search_decisions"]) {
+      const search = tools.find(t => t.name === "advanced_search")!
+      expect(search.inputSchema.properties).not.toHaveProperty("org")
+      expect(search.description).toContain("공포일")
+      expect(tools.find(t => t.name === "get_delegated_laws")!.inputSchema.properties).not.toHaveProperty("display")
+      for (const name of ["chain_document_review", "analyze_document"]) {
+        expect(tools.find(t => t.name === name)!.description).toContain("규칙")
+      }
+      const save = await client.callTool({ name: "amendment_table", arguments: { outputPath: "x.hwpx" } })
+      expect(textOf(save)).toContain("Unexpected argument")
+      const nested = await client.callTool({ name: "search_decisions", arguments: { domain: "precedent", options: { apiKey: "example" } } })
+      expect(nested.isError).toBe(true)
+      const local = await client.callTool({ name: "analyze_document", arguments: { text: "제1조 발주기관은 계약 기간을 연장할 수 있다. 제2조 계약은 서면으로 한다." } })
+      expect(local.isError).not.toBe(true)
+      expect(textOf(local)).toContain("chain_document_review(")
+      expect(textOf(local)).not.toContain("legal_research(")
+      expect(JSON.stringify(tools)).not.toMatch(/\b(?:execute_tool|legal_research|legal_analysis|discover_tools)\b/)
+      for (const name of internal) {
         expect(names).not.toContain(name)
         expect(textOf(await client.callTool({ name, arguments: {} }))).toContain("Unknown tool")
       }
@@ -184,4 +205,25 @@ describe("public directory tools", () => {
       await client.close()
     }
   })
+})
+
+it("rejects malformed dates and pagination before dispatch, including execute_tool", async () => {
+  const client = await connect({})
+  try {
+    for (const args of [
+      { name: "get_law_history", arguments: { regDt: "20260231" } },
+      { name: "get_law_text", arguments: { lawId: "   " } },
+      { name: "search_law", arguments: { query: "민법", page: 1.5 } },
+      { name: "search_law", arguments: { query: "민법", display: 1500 } },
+      { name: "search_admin_rule", arguments: { query: "훈령", display: -1 } },
+      { name: "get_article_history", arguments: { lawName: "민법", fromRegDt: "20260202" } },
+      { name: "execute_tool", arguments: { tool_name: "get_law_history", params: { regDt: " " } } },
+    ]) {
+      const result = await client.callTool(args)
+      expect(result.isError).toBe(true)
+      expect(textOf(result)).toContain("INVALID_PARAMETER")
+    }
+  } finally {
+    await client.close()
+  }
 })
