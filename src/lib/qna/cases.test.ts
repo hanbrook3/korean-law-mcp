@@ -11,7 +11,7 @@ import { searchBuildingQna } from "../../tools/building-qna.js"
 import { listCases, toCaseRecord } from "./case-harvest.js"
 import { collectNew } from "./collect-new.js"
 import { readStatus, refreshIfDue } from "./refresh.js"
-import { loadCases, newPath, parseNew, toDoc } from "./store.js"
+import { dbPath, loadCases, newPath, parseNew, skipPath, toDoc } from "./store.js"
 import type { QnaRecord } from "./types.js"
 
 const topic = (id: string) => ALL_TOPICS.find(t => t.id === id)!
@@ -72,6 +72,15 @@ describe("판례 모으기", () => {
     expect((await loadCases())!.docs.map(d => d.rec.id)).toEqual(["prec-1", "prec-2"])
     expect(await collectNew(api, "case", { pauseMs: 0 })).toMatchObject({ added: 0 })
     expect(opened).toEqual(["2"])
+  })
+  it("싣지 않기로 적어 둔 것은 다시 받지 않는다", async () => {
+    await install([ruling({ id: "prec-1" })])
+    await writeFile(skipPath(dbPath("case").path), "prec-2\nprec-3\n")
+    const api = { fetchApi: async (p: { endpoint: string; extraParams: Record<string, string> }) => {
+      if (p.endpoint !== "lawSearch.do") throw new Error("받으면 안 된다")
+      return p.extraParams.JO === "건축법" ? list([["2", "건축신고수리", "2020두2"]]) : list([])
+    } } as unknown as LawApiClient
+    expect(await collectNew(api, "case", { pauseMs: 0 })).toMatchObject({ listed: 1, added: 0, failures: [] })
   })
   it("연달아 실패하면 멈추고, 끊긴 마지막 줄은 버린다", async () => {
     const api = { fetchApi: async () => { throw new Error("막힘") } } as unknown as LawApiClient

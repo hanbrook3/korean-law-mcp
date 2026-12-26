@@ -105,7 +105,7 @@ korean-law get_law_text --mst 160001 --jo "제1조"
 - `EASYLAW_SERVICE_KEY` / `EASYLAW_REFERER`: 찾기 쉬운 생활법령정보 Open API 서비스키(HTTP 헤더 SERVICE-KEY)와 키에 등록한 도메인(Referer·Origin 으로 보냄, 없으면 「요청 도메인: null」 거절). 있으면 search_life_law 가 통합검색을 직접 부르고 get_life_law·region·lang 이 열린다. 운영 값은 ax-mcp `/opt/svc/mcp/.env`
 - `PUBLIC_DATA_KEY_FILE`: 공공데이터포털 인증키가 든 파일 위치(키 값이 아니라 경로). 없으면 질의회신 폴더 `refresh.json` 의 `epeopleKeyFile` 을 쓰고, 그것도 없으면 `search_building_data` 가 `[NOT_CONFIGURED]`. 서비스마다 포털에서 활용신청을 따로 해야 한다
 - `BUILDING_QNA_DB`: 건축 질의회신 데이터베이스 파일(JSONL.gz) 위치. 기본 `~/.korean-law-mcp/building-qna.jsonl.gz`, 없으면 `search_building_qna` 가 `[NOT_CONFIGURED]`. 질의회신집 원문이 들어 있어 레포·npm 에 넣지 않는다
-- `BUILDING_CASE_DB`: 모아 둔 건축 판례 데이터베이스 위치. 기본 `~/.korean-law-mcp/building-cases.jsonl.gz`. 두 파일 옆의 `*.new.jsonl` 은 정기 갱신이 받은 새 자료이고 읽을 때 합친다
+- `BUILDING_CASE_DB`: 모아 둔 건축 판례 데이터베이스 위치. 기본 `~/.korean-law-mcp/building-cases.jsonl.gz`. 두 파일 옆의 `*.new.jsonl` 은 정기 갱신이 받은 새 자료이고 읽을 때 합친다. `building-cases.skip.txt`(`building-qna.skip.txt`)에 적은 id 는 정기 갱신이 다시 받지 않는다
 - 정기 갱신: 데이터베이스 폴더에 `refresh.json`(`{"days":7}`)이 있을 때만 켜져 있는 서버가 스스로 새 해석례·회신·판례를 받는다. `epeopleKeyFile`(공공데이터포털 인증키가 든 파일 위치)을 더 적으면 국민신문고 새 답변도 API 로 받는다(누리집 직접 수집은 약관이 금지). 결과는 같은 폴더의 `refresh-status.json`. 없으면 아무것도 하지 않는다
 - `MCP_HTTP_HOST`: HTTP 바인드 주소 (기본 `127.0.0.1`). 외부 바인드는 인증 또는 아래 명시적 override 필요
 - `MCP_ALLOW_UNAUTHENTICATED_REMOTE`: 인증 없는 외부 바인드를 의도적으로 허용할 때만 `1`

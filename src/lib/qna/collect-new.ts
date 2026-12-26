@@ -1,12 +1,12 @@
 /** 법제처 목록과 견줘 아직 없는 회신·판례만 받아 .new.jsonl 에 덧붙인다. 한 건씩 적으므로 끊겨도 받은 데까지 남는다 */
-import { appendFile, mkdir } from "node:fs/promises"
+import { appendFile, mkdir, readFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import type { LawApiClient } from "../api-client.js"
 import { maskKeysInText, maskSensitiveUrl, sleep } from "../fetch-with-retry.js"
 import { CASE_QUERIES, fetchCase, listCases } from "./case-harvest.js"
 import { fetchReply, listReplies } from "./epeople.js"
 import { fetchRecord, HARVEST_QUERIES, HARVEST_SOURCES, listAll } from "./harvest.js"
-import { dbPath, loadDb, newPath, type DbKind } from "./store.js"
+import { dbPath, loadDb, newPath, skipPath, type DbKind } from "./store.js"
 import type { QnaRecord } from "./types.js"
 
 export interface CollectOptions {
@@ -40,6 +40,7 @@ export async function collectNew(api: LawApiClient, kind: DbKind, { pauseMs, sig
   const out = newPath(dbPath(kind).path)
   await mkdir(dirname(out), { recursive: true })
   const have = new Set((await loadDb(kind).catch(e => { if (/파일이 없다/.test(String(e))) return null; throw e }))?.docs.map(d => d.rec.id))
+  for (const id of (await readFile(skipPath(dbPath(kind).path), "utf8").catch(() => "")).split(/\s+/)) have.add(id)
   const seen = new Set<string>()
   const result: CollectResult = { kind, listed: 0, added: 0, failures: [] }
   let streak = 0

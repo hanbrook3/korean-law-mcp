@@ -37,6 +37,8 @@ export const dbPath = (kind: DbKind): { path: string; explicit: boolean } => {
   const given = process.env[FILES[kind].env]?.trim()
   return given ? { path: given, explicit: true } : { path: join(homedir(), ".korean-law-mcp", FILES[kind].file), explicit: false }
 }
+/** 받아 보고 싣지 않기로 한 자료의 id 를 한 줄에 하나씩 적은 파일. 정기 갱신이 같은 것을 다시 받지 않게 한다 */
+export const skipPath = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/, "") + ".skip.txt"
 export const newPath = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/, "") + ".new.jsonl"
 
 export function parseQna(raw: Buffer, label = "질의회신"): QnaRecord[] {
