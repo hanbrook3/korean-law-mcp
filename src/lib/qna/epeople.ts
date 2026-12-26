@@ -62,7 +62,7 @@ export async function listReplies(key: string): Promise<string[]> {
   return [...ids]
 }
 
-const clean = (s: unknown): string => tidy(String(s ?? "").replace(/(?:&lt;|<)br\s*\/?(?:&gt;|>)/gi, "\n")).replace(/\n{3,}/g, "\n\n").trim()
+const clean = (s: unknown): string => tidy(String(s ?? "").replace(/&(?:amp;)?apos;/g, "'").replace(/(?:&lt;|<)br\s*\/?(?:&gt;|>)/gi, "\n")).replace(/\n{3,}/g, "\n\n").trim()
 
 /** 민원인을 알아볼 수 있는 글이면 null */
 export async function fetchReply(key: string, id: string): Promise<QnaRecord | null> {

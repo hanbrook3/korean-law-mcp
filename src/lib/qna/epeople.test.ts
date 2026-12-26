@@ -6,7 +6,7 @@ import { fetchReply, listReplies, readPortalKey, wantedReply } from "./epeople.j
 
 const KEY = `${"a".repeat(80)}+/12==`
 const answer = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }))
-const item = (over: object) => ({ resultCode: "S00", resultData: { qnaTitl: "다락 높이", qstnCntnCl: "다락의 층고는", ansCntnCl: "1. 안녕&lt;br /&gt;2. 「건축법 시행령」", regDate: "20261120", deptName: "서울특별시 건축기획과", ...over } })
+const item = (over: object) => ({ resultCode: "S00", resultData: { qnaTitl: "다락 높이", qstnCntnCl: "다락의 층고는", ansCntnCl: "1. 안녕&lt;br /&gt;2. &apos;건축법&apos;", regDate: "20261120", deptName: "서울특별시 건축기획과", ...over } })
 let dir: string
 
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "epeople-")) })
@@ -32,7 +32,7 @@ describe("국민신문고 답변 받기", () => {
   })
   it("줄을 살려 옮기고, 민원인의 연락처가 있으면 싣지 않는다", async () => {
     vi.stubGlobal("fetch", answer(item({})))
-    expect(await fetchReply(KEY, "7")).toMatchObject({ id: "epeople-7", tier: "public_reply", date: "2026-11-20", answer: "1. 안녕\n2. 「건축법 시행령」", agency: "서울특별시 건축기획과" })
+    expect(await fetchReply(KEY, "7")).toMatchObject({ id: "epeople-7", tier: "public_reply", date: "2026-11-20", answer: "1. 안녕\n2. '건축법'", agency: "서울특별시 건축기획과" })
     vi.stubGlobal("fetch", answer(item({ qstnCntnCl: "010-1234-5678 로 연락" })))
     expect(await fetchReply(KEY, "8")).toBeNull()
   })
