@@ -41,4 +41,4 @@ export function renderCase(r: QnaRecord, full = false): string {
   ].join("\n")
 }
 
-export const QNA_RULE = "모아 둔 자료의 글이다. 회신 당시 법령에 따른 답이므로 지금 조문 원문과 맞는지 확인한 뒤에만 인용하고, 법령 원문과 섞지 않는다. 질의회신집은 참고자료로만 쓴다"
+export const QNA_RULE = "모아 둔 자료의 글이다. 회신 당시 법령에 따른 답이므로 지금 조문 원문과 맞는지 확인한 뒤에만 인용하고, 법령 원문과 섞지 않는다. 질의회신집과 국민신문고 공개 답변은 참고자료로만 쓴다"

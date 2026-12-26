@@ -34,6 +34,8 @@ export function qnaLegs(topic: BuildingTopic, query: string | undefined, keyword
       }
       fill(TIERS)
       if (picked.size < ENOUGH) fill(["moleg"])
+      // 지자체가 민원인에게 한 안내라 무게가 가장 가볍다. 앞의 자료로 다 차지 않을 때만 싣는다
+      fill(["public_reply"])
       const size = `${store.docs.length.toLocaleString("en-US")}건(${store.updated}까지 갱신)`
       if (picked.size === 0) return { title: TITLE, status: "empty", text: `모아 둔 ${size}에서 이 쟁점의 말이 든 것을 찾지 못했다. 사례가 없다는 뜻이 아니다` }
       const hits = [...picked.values()]

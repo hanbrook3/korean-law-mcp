@@ -67,6 +67,19 @@ describe("법규검토의 모아 둔 질의회신 갈래", () => {
   })
 })
 
+describe("국민신문고 공개 답변", () => {
+  it("부처 회신으로 다 차면 싣지 않고, 실을 때는 해석례가 아니라고 적는다", async () => {
+    const topic = ALL_TOPICS.find(t => t.id === "accessibility")!
+    const reply = (id: string, tier: "ministry" | "public_reply") => rec({ id, tier, title: `편의시설 설치 대상 ${id}`, question: "편의증진법의 편의시설을 두는지", answer: `답 ${id}` })
+    await install([reply("gu", "public_reply"), reply("m1", "ministry")])
+    const few = JSON.stringify(await qnaLegs(topic, "편의시설")[0].work())
+    expect(few.indexOf("[m1]")).toBeLessThan(few.indexOf("[gu]"))
+    expect(few).toContain("법제처 해석례 아님")
+    await install([reply("gu", "public_reply"), ...["m1", "m2", "m3", "m4", "m5"].map(id => reply(id, "ministry"))])
+    expect(JSON.stringify(await qnaLegs(topic, "편의시설")[0].work())).not.toContain("[gu]")
+  })
+})
+
 describe("옛 회신 알림", () => {
   it("전부개정 전 건축법 회신은 조 번호가 다르다고 알린다", () => {
     expect(staleNotes(rec({ date: "2007-05-11", answer: "「건축법」 제14조" })).join()).toContain("조 번호가 지금과 다르다")
