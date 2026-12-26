@@ -68,7 +68,7 @@ export async function refreshIfDue(api: LawApiClient, now = Date.now(), pauseMs 
       if (plan?.epeopleKeyFile) portalKey = await readPortalKey(plan.epeopleKeyFile).catch(e => { notes.push(`국민신문고 답변은 받지 못함(${reasonOf(e)})`); return undefined })
       for (const kind of KINDS) {
         const r = await collectNew(api, kind, { pauseMs, portalKey })
-        notes.push(`${kind === "qna" ? "질의회신" : "판례"} 새로 ${r.added}건(목록 ${r.listed}건, 받지 못한 것 ${r.failures.length}건)`)
+        notes.push(`${kind === "qna" ? "질의회신" : "판례"} 새로 ${r.added}건(목록 ${r.listed}건, 받지 못한 것 ${r.failures.length}건${r.failures.length ? `: ${r.failures.slice(0, 3).join(" / ")}` : ""})`)
       }
       await writeStatus({ startedAt: new Date(now).toISOString(), finishedAt: new Date().toISOString(), result: notes.join(", ") })
     } catch (e) {

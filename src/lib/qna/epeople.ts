@@ -37,7 +37,8 @@ async function call(key: string, operation: string, params: Record<string, strin
     const response = await fetchWithRetry(`${BASE}/${operation}?${new URLSearchParams({ ...params, serviceKey: key })}`)
     if (!response.ok) throw new Error(`공공데이터포털이 ${response.status} 로 거절했다`)
     const body = JSON.parse(await readResponseText(response)) as Record<string, unknown>
-    if (body.resultCode !== "S00") throw new Error(`공공데이터포털 응답: ${String(body.resultMessage ?? body.resultCode)}`)
+    // E03 은 맞는 글이 없다는 뜻이다
+    if (body.resultCode !== "S00" && body.resultCode !== "E03") throw new Error(`공공데이터포털 응답: ${String(body.resultMessage ?? body.resultCode)}`)
     return body
   } catch (e) {
     // 주소에 키가 실려 있어 오류 글을 그대로 넘기지 않는다

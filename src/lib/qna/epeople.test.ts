@@ -25,6 +25,11 @@ describe("국민신문고 답변 받기", () => {
     vi.stubGlobal("fetch", answer({ resultCode: "S00", resultCount: "2", resultList: [{ faqNo: 7, title: "건축허가 대상" }, { faqNo: 8, title: "의료기기 판매업" }] }))
     expect(await listReplies(KEY)).toEqual(["7"])
   })
+  it("맞는 글이 없는 낱말(E03)이 있어도 나머지 낱말은 받는다", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(new URL(url).searchParams.get("keyword") === "소방시설"
+      ? { resultCode: "S00", resultCount: "1", resultList: [{ faqNo: 9, title: "소방시설 적용기준" }] } : { resultCode: "E03", resultMessage: "조회된 데이터가 없습니다.", resultCount: "0" }))))
+    expect(await listReplies(KEY)).toEqual(["9"])
+  })
   it("줄을 살려 옮기고, 민원인의 연락처가 있으면 싣지 않는다", async () => {
     vi.stubGlobal("fetch", answer(item({})))
     expect(await fetchReply(KEY, "7")).toMatchObject({ id: "epeople-7", tier: "public_reply", date: "2026-11-20", answer: "1. 안녕\n2. 「건축법 시행령」", agency: "서울특별시 건축기획과" })
