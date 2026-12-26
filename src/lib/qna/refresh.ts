@@ -1,11 +1,13 @@
 /**
  * 정기 갱신. 데이터베이스 폴더에 refresh.json({"days":7})이 있을 때만, 켜져 있는 서버가 스스로 새 회신과 판례를 받는다.
+ * 같은 파일에 epeopleKeyFile(공공데이터포털 인증키가 든 파일 위치)을 적으면 국민신문고의 새 답변도 받는다.
  * 서버가 이미 가진 법제처 인증으로 돌므로 예약 작업이나 인증키를 따로 둘 필요가 없다.
  */
 import { open, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { LawApiClient } from "../api-client.js"
 import { collectNew, reasonOf } from "./collect-new.js"
+import { readPortalKey } from "./epeople.js"
 import { dbPath, type DbKind } from "./store.js"
 
 const HOUR = 3_600_000
@@ -47,7 +49,8 @@ async function lock(): Promise<(() => Promise<void>) | null> {
 
 /** 갱신할 때가 됐으면 돌리고 true 를 준다. 실패하면 하루 뒤에 다시 한다 */
 export async function refreshIfDue(api: LawApiClient, now = Date.now(), pauseMs = PAUSE_MS): Promise<boolean> {
-  const days = Number((await readJson<{ days?: number }>(file("refresh.json")))?.days)
+  const plan = await readJson<{ days?: number; epeopleKeyFile?: string }>(file("refresh.json"))
+  const days = Number(plan?.days)
   if (!(days > 0)) return false
   const due = (s: RefreshStatus): boolean =>
     !(s.nextTryAt && now < Date.parse(s.nextTryAt)) && !(s.finishedAt && now - Date.parse(s.finishedAt) < days * 24 * HOUR)
@@ -61,8 +64,10 @@ export async function refreshIfDue(api: LawApiClient, now = Date.now(), pauseMs 
     await writeStatus({ ...before, startedAt: new Date(now).toISOString() })
     const notes: string[] = []
     try {
+      let portalKey: string | undefined
+      if (plan?.epeopleKeyFile) portalKey = await readPortalKey(plan.epeopleKeyFile).catch(e => { notes.push(`국민신문고 답변은 받지 못함(${reasonOf(e)})`); return undefined })
       for (const kind of KINDS) {
-        const r = await collectNew(api, kind, { pauseMs })
+        const r = await collectNew(api, kind, { pauseMs, portalKey })
         notes.push(`${kind === "qna" ? "질의회신" : "판례"} 새로 ${r.added}건(목록 ${r.listed}건, 받지 못한 것 ${r.failures.length}건)`)
       }
       await writeStatus({ startedAt: new Date(now).toISOString(), finishedAt: new Date().toISOString(), result: notes.join(", ") })

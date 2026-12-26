@@ -4,6 +4,7 @@ import { dirname } from "node:path"
 import type { LawApiClient } from "../api-client.js"
 import { maskKeysInText, maskSensitiveUrl, sleep } from "../fetch-with-retry.js"
 import { CASE_QUERIES, fetchCase, listCases } from "./case-harvest.js"
+import { fetchReply, listReplies } from "./epeople.js"
 import { fetchRecord, HARVEST_QUERIES, HARVEST_SOURCES, listAll } from "./harvest.js"
 import { dbPath, loadDb, newPath, type DbKind } from "./store.js"
 import type { QnaRecord } from "./types.js"
@@ -12,26 +13,30 @@ export interface CollectOptions {
   /** 요청 사이에 쉬는 시간. 법제처 서버에 부담을 주지 않는다 */
   pauseMs: number
   signal?: AbortSignal
+  /** 공공데이터포털 인증키. 있을 때만 국민신문고 답변도 받는다 */
+  portalKey?: string
   say?: (line: string) => void
 }
 export interface CollectResult { kind: DbKind; listed: number; added: number; failures: string[] }
 
-interface Job { name: string; list: () => Promise<string[]>; idOf: (id: string) => string; fetch: (id: string) => Promise<QnaRecord> }
+interface Job { name: string; list: () => Promise<string[]>; idOf: (id: string) => string; /** 싣지 않기로 한 글이면 null */ fetch: (id: string) => Promise<QnaRecord | null> }
 
-const jobsOf = (api: LawApiClient, kind: DbKind): Job[] => kind === "case"
+const replyJob = (key: string): Job => ({ name: "국민신문고 답변", list: () => listReplies(key), idOf: id => `epeople-${id}`, fetch: id => fetchReply(key, id) })
+
+const jobsOf = (api: LawApiClient, kind: DbKind, portalKey?: string): Job[] => kind === "case"
   ? CASE_QUERIES.map(q => ({
     name: `판례 ${q.law ? `참조조문 '${q.law}'` : `본문 '${q.word}'`}`, list: async () => (await listCases(api, q)).ids, idOf: (id: string) => `prec-${id}`, fetch: (id: string) => fetchCase(api, id),
   }))
-  : HARVEST_SOURCES.flatMap(src => HARVEST_QUERIES.map(query => ({
+  : [...HARVEST_SOURCES.flatMap(src => HARVEST_QUERIES.map(query => ({
     name: `${src.name} '${query}'`, list: async () => (await listAll(api, src.target, query)).ids, idOf: (id: string) => `${src.target}-${id}`, fetch: (id: string) => fetchRecord(api, src, id),
-  })))
+  }))), ...(portalKey ? [replyJob(portalKey)] : [])]
 
 /** 연달아 이만큼 실패하면 법제처가 막혔거나 인증이 안 되는 것이라 멈춘다 */
 const MAX_STREAK = 8
 
 export const reasonOf = (e: unknown): string => maskKeysInText(maskSensitiveUrl(e instanceof Error ? e.message : String(e)), [process.env.LAW_OC]).slice(0, 160)
 
-export async function collectNew(api: LawApiClient, kind: DbKind, { pauseMs, signal, say }: CollectOptions): Promise<CollectResult> {
+export async function collectNew(api: LawApiClient, kind: DbKind, { pauseMs, signal, say, portalKey }: CollectOptions): Promise<CollectResult> {
   const out = newPath(dbPath(kind).path)
   await mkdir(dirname(out), { recursive: true })
   const have = new Set((await loadDb(kind).catch(e => { if (/파일이 없다/.test(String(e))) return null; throw e }))?.docs.map(d => d.rec.id))
@@ -53,7 +58,7 @@ export async function collectNew(api: LawApiClient, kind: DbKind, { pauseMs, sig
     }
   }
   let first = true
-  for (const job of jobsOf(api, kind)) {
+  for (const job of jobsOf(api, kind, portalKey)) {
     const ids = await attempt(`목록 ${job.name}`, job.list) ?? []
     for (const raw of ids) {
       const id = job.idOf(raw)
