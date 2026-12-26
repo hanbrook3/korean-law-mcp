@@ -40,6 +40,7 @@ export const SERVER_INSTRUCTIONS = [
   "- 여러 법령의 개정 여부를 한 번에 확인(준법 등록부 감시): execute_tool(tool_name=\"search_law_bulk\").",
   "- 개정안의 신구조문대비표(신·구조문대비표·신구대비표) 작성: legal_analysis(mode=\"amendment_table\") — 개정 후 조문만 넣으면 현행을 가져와 줄표·묶음·밑줄을 규칙대로 계산한다. 이미 공포된 개정의 대조표 조회는 execute_tool(tool_name=\"compare_old_new\").",
   "- 건축 설계·인허가 기준(건폐율·일조·주차·피난·방화·장애인 편의시설·BF·설계변경 등): review_building_code 에 region(시·도부터)과 date(신청일)를 함께 준다.",
+  "- 건축물대장·건축허가와 주택사업계획승인 내역·용도지역의 허용 용도·실거래가: execute_tool(tool_name=\"search_building_data\") 에 kind 와 code(필지고유번호 19자리 등)를 준다. 여기 나온 가능·금지는 조항을 찾는 단서로만 쓰고 판정은 법령·조례 원문으로 한다.",
   "- 사건·처분 시점에 적용되던 법령과 경과조치: legal_analysis(mode=\"applicable_law\").",
   "- 단일 조회로 답이 되면 search_law·get_law_text 를 쓰고, 여러 API 를 엮는 복합 질문만 legal_research.",
   "- 법령명 없는 일상 질문을 legal_research 로 보낼 때는 쟁점을 법률용어로 바꾼 terms(2~4개)를 함께 준다 (\"회사가 갑자기 그만두래요\" → [\"부당해고\", \"해고 예고\"]). 기반 법령을 질문보다 그 말로 먼저 찾는다.",
@@ -111,6 +112,7 @@ export const DIRECTORY_TITLES: Record<string, string> = {
   search_decisions: "분야별 결정례 검색", get_decision_text: "분야별 결정문 조회",
   verify_citations: "인용 검증", cite_check: "후속 판례 조회", applicable_law: "특정 날짜의 법령 조회",
   review_building_code: "건축 법규 자료 모아 보기", search_building_qna: "건축 질의회신 검색",
+  search_building_data: "건축물대장과 인허가, 실거래가 조회",
 }
 
 // These handlers do not call any external service.
@@ -160,7 +162,7 @@ export function describeCallPath(listed: Set<string>): string {
  */
 export const TOOL_ALIASES: Record<string, string[]> = {
   // 카테고리명 별칭
-  "건축법규검토": ["건축 법규검토", "건축법규", "건폐율", "용적률", "일조권", "정북일조", "부설주차장", "방화구획", "직통계단", "지구단위계획"],
+  "건축법규검토": ["건축물대장", "건축허가 내역", "사업계획승인 내역", "토지이용규제", "실거래가", "건축 법규검토", "건축법규", "건폐율", "용적률", "일조권", "정북일조", "부설주차장", "방화구획", "직통계단", "지구단위계획"],
   "조세심판": ["조세심판원", "세금심판", "세금 이의", "조세불복", "조세심판례"],
   "관세": ["관세청", "통관", "FTA", "원산지", "관세해석", "수출입"],
   "헌재": ["헌법재판소", "위헌법률심판", "헌법소원", "헌재결정"],
@@ -200,7 +202,7 @@ export const TOOL_CATEGORIES: Record<string, string[]> = {
   "법령조회": ["get_law_text", "get_article_detail", "get_batch_articles", "get_article_with_precedents", "get_law_info", "search_articles_in_law", "get_upcoming_changes"],
   "행정규칙": ["search_admin_rule", "get_admin_rule", "compare_admin_rule_old_new"],
   "자치법규": ["search_ordinance", "get_ordinance", "ordinance_radar", "chain_ordinance_compare"],
-  "건축법규검토": ["review_building_code", "search_building_qna"],
+  "건축법규검토": ["review_building_code", "search_building_qna", "search_building_data"],
   "법령연계": ["get_linked_ordinances", "get_linked_ordinance_articles", "get_delegated_laws", "get_linked_laws_from_ordinance", "get_delegated_ordinances", "compare_ordinance_with_law"],
   "비교분석": ["compare_old_new", "get_three_tier", "compare_articles"],
   "개정입안": ["legal_analysis", "amendment_table"],

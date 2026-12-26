@@ -16,6 +16,7 @@ import { truncateResponse } from "./lib/schemas.js"
 import { getRequestSignal, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./lib/session-state.js"
 import { discoverTools, DiscoverToolsSchema, executeTool, ExecuteToolSchema, setAllToolsRef } from "./tools/meta-tools.js"
 import { ReviewBuildingCodeSchema, reviewBuildingCode } from "./tools/building-review.js"
+import { SearchBuildingDataSchema, searchBuildingData } from "./tools/building-data.js"
 import { SearchBuildingQnaSchema, searchBuildingQna } from "./tools/building-qna.js"
 import { LOCAL_TOOLS, V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
 import { searchDecisions, SearchDecisionsSchema, getDecisionText, GetDecisionTextSchema } from "./tools/unified-decisions.js"
@@ -211,6 +212,12 @@ export const allTools: McpTool[] = [
     description: "[건축] 미리 모아 둔 건축 관련 질의회신·해석례 검색. 법제처 해석례와 국토교통부 등 부처 회신, 서울시 건축 질의회신집, 국토계획법 질의회신집, 소방시설법령 질의회신집을 낱말로 찾아 질의·회신내용·회신기관·회신일·출처 쪽을 돌려준다. kind=\"case\" 면 모아 둔 건축 관련 판례의 판시사항·판결요지를 찾는다. id 를 주면 전문. 데이터베이스가 설치된 서버에서만 쓴다.",
     schema: SearchBuildingQnaSchema,
     handler: searchBuildingQna
+  },
+  {
+    name: "search_building_data",
+    description: "[건축] 공공데이터포털 건축·토지 자료 조회. 용도지역에서 세부 용도(아파트·일반음식점 등)가 되는지와 단서, 용도지역에 걸린 법령·조례 조항, 지번의 건축물대장(규모·층수·주차·승강기·지역지구), 지번이나 법정동의 건축허가·주택사업계획승인 내역, 토지·아파트·분양권 실거래가를 돌려준다. 토지이용규제 자료는 조항을 찾는 용도이고 판정 근거는 법령·조례 원문이다. 인증키가 설정된 서버에서만 쓴다.",
+    schema: SearchBuildingDataSchema,
+    handler: searchBuildingData
   },
 
   // === 법령-자치법규 연계 ===
