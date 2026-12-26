@@ -3,6 +3,7 @@
  * 모든 도구 등록 및 핸들러 관리
  */
 
+import { checkToolInput } from "./lib/agency-input.js"
 import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js"
 import { z } from "zod"
@@ -15,7 +16,9 @@ import { truncateResponse } from "./lib/schemas.js"
 import { getRequestSignal, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./lib/session-state.js"
 import { discoverTools, DiscoverToolsSchema, executeTool, ExecuteToolSchema, setAllToolsRef } from "./tools/meta-tools.js"
 import { ReviewBuildingCodeSchema, reviewBuildingCode } from "./tools/building-review.js"
-import { V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
+import { SearchBuildingDataSchema, searchBuildingData } from "./tools/building-data.js"
+import { SearchBuildingQnaSchema, searchBuildingQna } from "./tools/building-qna.js"
+import { LOCAL_TOOLS, V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
 import { searchDecisions, SearchDecisionsSchema, getDecisionText, GetDecisionTextSchema } from "./tools/unified-decisions.js"
 
 // Tool imports
@@ -200,9 +203,21 @@ export const allTools: McpTool[] = [
   },
   {
     name: "review_building_code",
-    description: "[건축] 건축 설계·인허가 법규검토 자료를 쟁점별로 한 번에 수집. 지자체 조례 조문·별표, 시행규칙, 고시, 시행령, 법률 원문과 법제처 해석례·국토교통부 등 질의회신·판례·행정심판을 함께 조회하고 갈래마다 확보·확인필요·0건·실패를 표시. 쟁점: 건폐율·용적률, 면적 산정, 일조·인동간격, 대지 안의 공지, 도로·건축선, 조경, 공개공지, 주차, 전기차, 직통계단, 방화구획, 내화, 마감재료, 승강기, 에너지, 편의시설, 소방, 주택건설기준, 용도변경, 설계변경, 사용승인, 감리 등.",
+    description: "[건축] 건축 설계·인허가 법규검토 자료를 쟁점별로 한 번에 수집. 지자체 조례 조문·별표, 시행규칙, 고시, 시행령, 법률 원문과 법제처 해석례·국토교통부 등 질의회신·판례·행정심판을 함께 조회하고 갈래마다 확보·확인필요·0건·실패를 표시. 쟁점: 건폐율·용적률, 면적 산정, 일조·인동간격, 대지 안의 공지, 도로·건축선, 조경, 공개공지, 주차, 전기차, 직통계단, 방화구획, 내화, 마감재료, 승강기, 에너지, 장애인 편의시설·BF 인증·장애인주차·주거약자 주택·이동편의, 소방, 주택건설기준, 용도변경, 설계변경, 사용승인, 감리, 교통·환경·재해영향평가, 지하안전평가, 국가유산 영향진단, 경관 심의, 교육환경평가 대상 판정 등.",
     schema: ReviewBuildingCodeSchema,
     handler: reviewBuildingCode
+  },
+  {
+    name: "search_building_qna",
+    description: "[건축] 미리 모아 둔 건축 관련 질의회신·해석례 검색. 법제처 해석례와 국토교통부 등 부처 회신, 서울시 건축 질의회신집, 국토계획법 질의회신집, 소방시설법령 질의회신집을 낱말로 찾아 질의·회신내용·회신기관·회신일·출처 쪽을 돌려준다. kind=\"case\" 면 모아 둔 건축 관련 판례의 판시사항·판결요지를 찾는다. id 를 주면 전문. 데이터베이스가 설치된 서버에서만 쓴다.",
+    schema: SearchBuildingQnaSchema,
+    handler: searchBuildingQna
+  },
+  {
+    name: "search_building_data",
+    description: "[건축] 공공데이터포털 건축·토지 자료 조회. 용도지역에서 세부 용도(아파트·일반음식점 등)가 되는지와 단서, 용도지역에 걸린 법령·조례 조항, 지번의 건축물대장(규모·층수·주차·승강기·지역지구), 지번이나 법정동의 건축허가·주택사업계획승인 내역, 토지·아파트·분양권 실거래가를 돌려준다. 토지이용규제 자료는 조항을 찾는 용도이고 판정 근거는 법령·조례 원문이다. 인증키가 설정된 서버에서만 쓴다.",
+    schema: SearchBuildingDataSchema,
+    handler: searchBuildingData
   },
 
   // === 법령-자치법규 연계 ===
@@ -827,7 +842,7 @@ export const allTools: McpTool[] = [
 /**
  * Zod 스키마 → MCP 광고용 JSON Schema 변환 (apiKey 숨김 포함)
  */
-function toMcpInputSchema(schema: unknown) {
+function toMcpInputSchema(schema: unknown, profile: ToolProfile) {
   // Zod v4: z.toJSONSchema()로 직접 변환 (zod-to-json-schema는 Zod v4 미지원)
   // io:"input" 필수 — 기본 "output" 모드는 .default() 필드를 required로 직렬화함
   // (legal_research.task, search_law.display가 required로 광고되던 버그, v4.4.1)
@@ -838,6 +853,7 @@ function toMcpInputSchema(schema: unknown) {
     // Zod parse는 여전히 수용하므로 인자로 넘기는 기존 클라이언트도 동작.
     const props = { ...rawSchema.properties }
     delete props.apiKey
+    if (profile === "directory") delete props.outputPath
     const required = Array.isArray(rawSchema.required)
       ? rawSchema.required.filter((k: string) => k !== "apiKey")
       : []
@@ -891,7 +907,52 @@ export const TOOL_COUNTS = { exposed: exposedTools.length, total: allTools.lengt
 
 // tools/list 응답은 정적이다. HTTP stateless 모드는 POST 마다 서버를 새로 만들어 매번
 // Zod → JSON Schema 변환을 10회씩 반복했다. 첫 요청에 한 번 만들고 재사용한다.
-const directoryTools = allTools.filter(tool => Object.prototype.hasOwnProperty.call(DIRECTORY_TITLES, tool.name))
+// Validate exactly the same directory schemas that tools/list advertises.
+const option = z.string().optional()
+const directoryTools = allTools.filter(tool => Object.prototype.hasOwnProperty.call(DIRECTORY_TITLES, tool.name)).map(tool => {
+  switch (tool.name) {
+    case "search_admin_rule":
+      return { ...tool, schema: SearchAdminRuleSchema.extend({
+        history: SearchAdminRuleSchema.shape.history.describe("행정규칙 ID별로 옛 명칭을 포함해 시행일과 발령번호, 일련번호를 조회합니다."),
+      }) }
+    case "advanced_search":
+      return { ...tool, schema: AdvancedSearchSchema.omit({ org: true }),
+        description: "검색어로 법령, 행정규칙, 자치법규 목록을 조회합니다. 받은 목록을 공포일(행정규칙은 발령일) 범위로 거릅니다." }
+    case "get_linked_ordinances":
+      return { ...tool, description: "법령명으로 법제처의 자치법규 연계 목록을 검색해 법령 식별 정보를 반환합니다. 조례 조문은 포함하지 않습니다." }
+    case "get_delegated_laws":
+      return { ...tool, schema: DelegatedLawsSchema.omit({ display: true }),
+        description: "법제처 위임 연계 자치법규 목록의 지정한 페이지에서 최대 100건을 읽고 검색어가 포함된 항목을 반환합니다. 다른 페이지는 검색하지 않습니다." }
+    case "get_linked_laws_from_ordinance":
+      return { ...tool, description: "자치법규명으로 법제처 연계 목록에서 자치법규 식별 정보를 조회합니다. 상위법 조문은 포함하지 않습니다." }
+    case "chain_full_research":
+      return { ...tool, schema: chainFullResearchSchema.extend({
+        scenario: chainFullResearchSchema.shape.scenario.describe("관세 자료 검색(customs) 또는 행정규칙과 서식 등 참고 자료 검색(action_plan). 생략하면 질문에 따라 선택합니다."),
+      }), description: "질문의 검색어로 공개 법령과 판례, 법령해석 자료를 찾아 수집된 결과를 묶어 반환합니다. 일부 출처가 응답하지 않으면 결과가 제한됩니다. 개별 법률 자문은 제공하지 않습니다." }
+    case "chain_document_review":
+      return { ...tool, description: "입력한 계약서나 약관의 조항을 규칙과 대조합니다. 일치한 규칙에서 검색어를 얻은 경우에만 관련 법령과 판례를 조회합니다. 개별 법률 자문은 제공하지 않습니다." }
+    case "analyze_document":
+      return { ...tool, description: "입력한 계약서나 약관의 조항에서 미리 정한 규칙과 일치하는 문구를 찾아 검토 항목을 표시합니다. 외부 검색이나 법적 판단은 수행하지 않습니다." }
+    case "amendment_table":
+      return { ...tool,
+        description: "개정안과 현행 조문의 신구조문대비표를 텍스트로 작성합니다. 미공포안이나 조례는 currentText에 현행 조문을 입력합니다." }
+    case "search_decisions":
+      return { ...tool, schema: SearchDecisionsSchema.extend({ options: z.strictObject({
+        court: option, caseNumber: option, fromDate: option, toDate: option,
+        search: z.union([z.string(), z.number()]).optional(), cls: option, gana: option,
+        dpaYd: option, rslYd: option, inq: option, rpl: option, explYd: option, ministry: option,
+        natCd: option, eftYd: option, concYd: option, refLaw: option,
+        includeText: z.boolean().optional(), detailLimit: z.number().int().positive().optional(),
+      }).optional() }) }
+    case "get_decision_text":
+      return { ...tool, schema: GetDecisionTextSchema.extend({ options: z.strictObject({
+        chrClsCd: option, mst: option, lawName: option, ministry: option, caseName: option,
+        decisionName: option, interpretationName: option, caseNumber: option, court: option,
+      }).optional() }) }
+    default: return tool
+  }
+})
+const directoryMap = new Map<string, McpTool>(directoryTools.map(t => [t.name, t]))
 const listToolsResult: Partial<Record<ToolProfile, ReturnType<typeof buildToolList>>> = {}
 function listTools(profile: ToolProfile) {
   return listToolsResult[profile] ??= buildToolList(profile)
@@ -904,13 +965,13 @@ function buildToolList(profile: ToolProfile) {
       name: tool.name,
       title: titles[tool.name],
       description: `${SERVICE_NAME} — ${tool.description}`,
-      inputSchema: toMcpInputSchema(tool.schema),
+      inputSchema: toMcpInputSchema(tool.schema, profile),
       annotations: {
         title: titles[tool.name],
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
-        openWorldHint: true,
+        openWorldHint: !LOCAL_TOOLS.has(tool.name),
       }
     }))
   }
@@ -969,10 +1030,10 @@ export function registerTools(
     // here.  `extra.signal` is item-specific: cancelling one batch item does
     // not cancel siblings that only share the budget.
     const budget = requestContext.getStore()?.budget ?? new RequestExecutionBudget(executionLimits)
-    return runWithRequestContext({ budget, signal: extra.signal }, async () => {
+    return runWithRequestContext({ budget, signal: extra.signal, directory: profile === "directory" }, async () => {
       const { name, arguments: args } = request.params
-      const tool = toolMap.get(name)
-      if (!tool || (profile === "directory" && !directoryTools.includes(tool))) {
+      const tool = (profile === "directory" ? directoryMap : toolMap).get(name)
+      if (!tool) {
         return {
           content: [{ type: "text" as const, text: `Unknown tool: ${name}` }],
           isError: true,
@@ -995,6 +1056,7 @@ export function registerTools(
           }
         }
         const input = tool.schema.parse(args)
+        checkToolInput(name, input)
         const result = await tool.handler(apiClient, input)
         throwIfRequestCancelled()
         const text = finalizeText(

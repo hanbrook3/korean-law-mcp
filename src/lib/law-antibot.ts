@@ -13,8 +13,10 @@
  * 원본 재시도 성공" 경로는 제한적이다. 주 경로는 토큰 URL 직접 파싱이다.
  */
 
+import { checkAgencyUrl } from "./agency-input.js"
 import { readBodyPrefix, UpstreamBodyStallError } from "./response-body.js"
 import { ExecutionLimitError } from "./execution-limits.js"
+import { waitForUpstreamSlot } from "./upstream-pace.js"
 import { combineAbortSignals, getRequestSignal, requestContext, throwIfRequestCancelled } from "./session-state.js"
 
 /**
@@ -58,11 +60,15 @@ export function parseAntibotUrl(html: string): string | null {
 /** timeout이 걸린 단발 fetch */
 async function fetchOnce(url: string, headers: Headers, timeout: number): Promise<Response> {
   throwIfRequestCancelled()
+  checkAgencyUrl(url)
+  await waitForUpstreamSlot(url, getRequestSignal())
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), timeout)
   try {
     requestContext.getStore()?.budget?.consumeUpstreamRequest()
-    return await fetch(url, { headers, signal: combineAbortSignals(controller.signal, getRequestSignal()) })
+    const outgoing = new Headers(headers)
+    if (outgoing.has("date")) outgoing.set("date", new Date().toUTCString())
+    return await fetch(url, { headers: outgoing, signal: combineAbortSignals(controller.signal, getRequestSignal()) })
   } finally {
     clearTimeout(timeoutId)
   }

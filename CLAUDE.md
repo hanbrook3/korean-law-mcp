@@ -10,7 +10,7 @@
 >   - `.github/workflows/publish.yml`(GitHub Release → OIDC trusted publishing + provenance)은 **npm 쪽 trusted publisher 등록이 아직 안 됐다**. 그래서 게시는 위 로컬 `npm publish` 가 정규 경로이고, Release 는 그 뒤에 만든다 — 워크플로는 같은 버전이 이미 레지스트리에 있으면 게시를 건너뛰고 검증(typecheck·test·build·verify:package·audit)만 릴리스 시점에 재확인한다.
 > - **🚫 이 레포에서 `fly deploy` 직접 실행 절대 금지** — 통합 이미지를 law 단독 이미지로 덮어써 stats·patent·archhub·school까지 전부 죽는다. 자세한 배경: [docs/FLY-COST.md](docs/FLY-COST.md)
 
-Korean Law MCP Server v4.15.64 - 법제처 42개 API → 11개 통합 도구 (내부 111개) + 9개 시나리오 + 자연어 CLI + HTTP stateless + 판례 토큰 74% 감축 + **legal_research (체인 8종 통합, task 파라미터)** + **legal_analysis (인용검증·판례생사·행위시법·영향그래프 통합, mode 파라미터)** + **time_travel (시점 diff)** + **action_plan (이럴 땐 이렇게, 5단계 안내)** + **시행예정 감지 (search_law가 제명변경·미시행 개정 자동 병기)** + **ordinance_radar (조례 정비 레이더. 근거 상위법 개정 자동 대조, v4.7.0)** + **인용 검증 표기 내성 (낫표·가운뎃점·`같은 법` 조응, v4.9.0)** + **폐지 감지 (검색 0건 시 폐지 법령·행정규칙 연혁 추적. 폐지사유·후속 통합 규정 자동 안내, v4.10.0)** + **search_law_bulk (등록부 대량 조회 + MST diff 감시, v4.13.0)** + **행정규칙 부분 조회 (get_admin_rule 의 jo·chapter·keyword·page. 통짜 전문을 조문 단위로, v4.14.0)** + **법령ID 계보 연혁 (제명이 바뀌기 전 버전까지. search_historical_law·applicable_law·time_travel, get_annexes date 시점 별표, get_law_text efYd 기준일 보정, 행정규칙 기준일 판단, v4.15.0)** + **amendment_table (일부개정안 신·구조문대비표. 현행 자동 대조·HWPX, v4.15.16)**
+Korean Law MCP Server v4.15.74 - 법제처 42개 API → 11개 통합 도구 (내부 113개) + 9개 시나리오 + 자연어 CLI + HTTP stateless + 판례 토큰 74% 감축 + **legal_research (체인 8종 통합, task 파라미터)** + **legal_analysis (인용검증·판례생사·행위시법·영향그래프 통합, mode 파라미터)** + **time_travel (시점 diff)** + **action_plan (이럴 땐 이렇게, 5단계 안내)** + **시행예정 감지 (search_law가 제명변경·미시행 개정 자동 병기)** + **ordinance_radar (조례 정비 레이더. 근거 상위법 개정 자동 대조, v4.7.0)** + **인용 검증 표기 내성 (낫표·가운뎃점·`같은 법` 조응, v4.9.0)** + **폐지 감지 (검색 0건 시 폐지 법령·행정규칙 연혁 추적. 폐지사유·후속 통합 규정 자동 안내, v4.10.0)** + **search_law_bulk (등록부 대량 조회 + MST diff 감시, v4.13.0)** + **행정규칙 부분 조회 (get_admin_rule 의 jo·chapter·keyword·page. 통짜 전문을 조문 단위로, v4.14.0)** + **법령ID 계보 연혁 (제명이 바뀌기 전 버전까지. search_historical_law·applicable_law·time_travel, get_annexes date 시점 별표, get_law_text efYd 기준일 보정, 행정규칙 기준일 판단, v4.15.0)** + **amendment_table (일부개정안 신·구조문대비표. 현행 자동 대조·HWPX, v4.15.16)**
 
 ## Structure
 
@@ -18,7 +18,7 @@ Korean Law MCP Server v4.15.64 - 법제처 42개 API → 11개 통합 도구 (�
 src/
 ├── index.ts              # 엔트리포인트 (STDIO/HTTP 모드)
 ├── cli.ts                # CLI v2.0 (자연어 라우팅 + REPL)
-├── tool-registry.ts      # 111개 도구 등록, V3_EXPOSED 11개만 노출 (TOOL_COUNTS 파생값)
+├── tool-registry.ts      # 113개 도구 등록, V3_EXPOSED 11개만 노출 (TOOL_COUNTS 파생값)
 ├── tools/                # 도구 구현 (76개 파일, scenarios/ 포함)
 ├── lib/
 │   ├── api-client.ts     # API 클라이언트 (throwIfError/checkHtmlError 통일)
@@ -103,6 +103,10 @@ korean-law get_law_text --mst 160001 --jo "제1조"
 
 - `LAW_OC`: 법제처 API 키 (필수) - https://open.law.go.kr/LSO/openApi/guideResult.do
 - `EASYLAW_SERVICE_KEY` / `EASYLAW_REFERER`: 찾기 쉬운 생활법령정보 Open API 서비스키(HTTP 헤더 SERVICE-KEY)와 키에 등록한 도메인(Referer·Origin 으로 보냄, 없으면 「요청 도메인: null」 거절). 있으면 search_life_law 가 통합검색을 직접 부르고 get_life_law·region·lang 이 열린다. 운영 값은 ax-mcp `/opt/svc/mcp/.env`
+- `PUBLIC_DATA_KEY_FILE`: 공공데이터포털 인증키가 든 파일 위치(키 값이 아니라 경로). 없으면 질의회신 폴더 `refresh.json` 의 `epeopleKeyFile` 을 쓰고, 그것도 없으면 `search_building_data` 가 `[NOT_CONFIGURED]`. 서비스마다 포털에서 활용신청을 따로 해야 한다
+- `BUILDING_QNA_DB`: 건축 질의회신 데이터베이스 파일(JSONL.gz) 위치. 기본 `~/.korean-law-mcp/building-qna.jsonl.gz`, 없으면 `search_building_qna` 가 `[NOT_CONFIGURED]`. 질의회신집 원문이 들어 있어 레포·npm 에 넣지 않는다
+- `BUILDING_CASE_DB`: 모아 둔 건축 판례 데이터베이스 위치. 기본 `~/.korean-law-mcp/building-cases.jsonl.gz`. 두 파일 옆의 `*.new.jsonl` 은 정기 갱신이 받은 새 자료이고 읽을 때 합친다. `building-cases.skip.txt`(`building-qna.skip.txt`)에 적은 id 는 정기 갱신이 다시 받지 않는다
+- 정기 갱신: 데이터베이스 폴더에 `refresh.json`(`{"days":7}`)이 있을 때만 켜져 있는 서버가 스스로 새 해석례·회신·판례를 받는다. `epeopleKeyFile`(공공데이터포털 인증키가 든 파일 위치)을 더 적으면 국민신문고 새 답변도 API 로 받는다(누리집 직접 수집은 약관이 금지). 결과는 같은 폴더의 `refresh-status.json`. 없으면 아무것도 하지 않는다
 - `MCP_HTTP_HOST`: HTTP 바인드 주소 (기본 `127.0.0.1`). 외부 바인드는 인증 또는 아래 명시적 override 필요
 - `MCP_ALLOW_UNAUTHENTICATED_REMOTE`: 인증 없는 외부 바인드를 의도적으로 허용할 때만 `1`
 - `TRUST_PROXY`: Express trust proxy (기본 `false`). 프록시 뒤에서만 `1`~`10`의 정확한 hop 수를 명시하며 문자열/CIDR/`true`는 허용하지 않음
@@ -118,6 +122,8 @@ korean-law get_law_text --mst 160001 --jo "제1조"
 - `FALLBACK_PER_IP_BURST`: 위 IP별 버킷 용량 (기본 = `FALLBACK_PER_IP_RPM`)
 - `FALLBACK_PER_IP_DAILY`: 폴백의 IP별 24시간 몫 (기본 `0` = 끔). 분당 몫만으로는 한 IP 가 하루 내내 보내 일일 총량을 다 쓴다(2026-11-30 43,200 이 17시간 만에 참). 통과한 호출만 센다. 한 시간마다 `[fallback] 24h top:` 로그에 많이 쓴 IP 10개가 남는다
 - `FALLBACK_SHARED_EGRESS`: 위 24시간 몫에서 뺄 공용 출구 IPv4 CIDR(쉼표 구분). claude.ai 커넥터 출구는 `160.79.104.0/21,153.61.208.0/20`(platform.claude.com/docs/en/api/ip-addresses). 잘못 적으면 시작 시점에 실패
+- `LAW_UPSTREAM_RPM`: 법제처(law.go.kr·easylaw.go.kr)로 나가는 HTTP 요청의 프로세스 전체 분당 상한 (기본 `0` = 끔). 자체 키 호출·재시도·안티봇 hop 까지 모두 포함한다. 넘치면 최대 5초 차례를 기다리고, 그래도 안 되면 보내지 않고 `[UPSTREAM_NO_DATA]`. 운영(gomdori-mcp)은 1000(2026-12-24 법제처가 서버 부하로 운영 IP 를 막음)
+- `LAW_RESPONSE_CACHE_MB`: 법제처 DRF 응답 원문을 압축해 1시간 두고 인증키만 다른 같은 조회에 다시 쓰는 메모리 상한 (기본 `0` = 끔). 0건·없음·인증 실패 응답은 두지 않는다. 운영(gomdori-mcp)은 64
 - `MCP_BODY_LIMIT`: POST body 한도 (기본 `100kb`)
 - `MCP_MAX_BATCH_CALLS`: 단일 POST(JSON-RPC 배치)에 허용하는 tools/call 최대 개수 (기본 `20`) — 배치 증폭으로 rate limit·폴백 쿼터 우회 차단
 - `MCP_MAX_UPSTREAM_REQUESTS`: 한 outer request가 사용할 수 있는 upstream attempt 수 (기본 `48`, 재시도/안티봇 hop 포함)
@@ -180,7 +186,7 @@ get_law_text(mst, jo="006300") → 제63조(휴직) 조회
 |------|------|
 | `cli.ts` | CLI v2.0 — 자연어 라우팅 + REPL |
 | `lib/query-router.ts` | 자연어 → 도구 자동 라우팅 (verify/비교/시간필터/impact_map/time_travel/action_plan 포함) |
-| `tool-registry.ts` | 111개 도구 정의, V3_EXPOSED 11개 노출 (TOOL_COUNTS 파생값) |
+| `tool-registry.ts` | 113개 도구 정의, V3_EXPOSED 11개 노출 (TOOL_COUNTS 파생값) |
 | `tools/legal-research.ts` | chain_* 8개 통합 진입점 — task 파라미터 디스패치 (v4.4.0) |
 | `tools/legal-analysis.ts` | 킬러피처 4개 통합 진입점 — mode 파라미터 디스패치 (v4.4.0) |
 | `tools/verify-citations.ts` | LLM 환각 방지 인용 검증 (v3.5 killer feature) |

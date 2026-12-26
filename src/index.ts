@@ -15,6 +15,7 @@ import { parseHttpPort } from "./server/http-config.js"
 import { readExecutionLimits, type ExecutionLimits } from "./lib/execution-limits.js"
 import { VERSION } from "./version.js"
 import { DIRECTORY_INSTRUCTIONS, SERVER_INSTRUCTIONS, type ToolProfile } from "./lib/tool-profiles.js"
+import { startRefresh } from "./lib/qna/refresh.js"
 import { enableAmendmentFileOutput } from "./tools/amendment-table.js"
 
 // API 클라이언트 초기화 (LAW_OC 또는 KOREAN_LAW_API_KEY 지원)
@@ -55,6 +56,7 @@ async function main() {
   const portIndex = args.indexOf("--port")
   const port = parseHttpPort(portIndex !== -1 ? args[portIndex + 1] : undefined)
 
+  startRefresh(apiClient)
   if (mode === "http" || mode === "sse") {
     await startHTTPServer(createServer, port)
   } else {

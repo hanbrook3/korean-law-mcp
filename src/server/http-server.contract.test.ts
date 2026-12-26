@@ -119,12 +119,40 @@ describe("HTTP client contract", () => {
 })
 
 it("keeps directory calls on the shared quota and does not forward a personal key", async () => {
-  const response = await fetch(url.replace("/mcp", "/openai/") + "?oc=sample", {
+  const request = () => fetch(url.replace("/mcp", "/openai/") + "?oc=sample", {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", apikey: "example" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "inspect", arguments: {} } }),
   })
+  const response = await request()
   expect(response.status).toBe(200)
   expect(JSON.parse((await response.json()).result.content[0].text)).toEqual({ directory: true })
-  expect((await call()).status).toBe(429)
+  const limited = await request()
+  expect(limited.status).toBe(429)
+  const wait = limited.headers.get("retry-after")
+  expect(Number(wait)).toBeGreaterThan(0)
+  const message = (await limited.json()).error.message
+  expect(message).not.toMatch(/apiKey|own key|open\.law/i)
+  expect(message).toContain(wait + "s")
+  const local = await fetch(url.replace("/mcp", "/openai"), {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "analyze_document", arguments: {} } }),
+  })
+  expect(local.status).toBe(200)
+  const invoke = (name: string, args: object) => fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } }),
+  })
+  const table = { mode: "amendment_table", amendments: [{ currentText: "", text: "제1조 신설" }] }
+  expect((await invoke("discover_tools", {})).status).toBe(200)
+  expect((await invoke("execute_tool", { tool_name: "parse_jo_code", params: {} })).status).toBe(200)
+  expect((await invoke("legal_analysis", table)).status).toBe(200)
+  expect((await invoke("execute_tool", { tool_name: "amendment_table", params: table })).status).toBe(200)
+  expect((await invoke("legal_analysis", { ...table, amendments: [...table.amendments, { text: "제2조" }] })).status).toBe(429)
+  expect((await invoke("execute_tool", { tool_name: "search_law", params: table })).status).toBe(429)
+  const standard = await call()
+  expect(standard.status).toBe(429)
+  expect((await standard.json()).error.message).toContain("apiKey")
 })

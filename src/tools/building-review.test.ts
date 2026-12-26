@@ -69,15 +69,17 @@ describe("review_building_code", () => {
     expect(zero).toMatch(/법제처 법령해석례: ○ 검색 0건/)
     const down = await run(client({ fetchApi: async () => { throw new Error("연결 끊김") } }).api, { query: "정북일조" })
     expect(down).toMatch(/법제처 법령해석례: ❌ 조회 실패/)
-    expect(down).not.toContain("○ 검색 0건")
+    expect(down).not.toMatch(/\[해석례·질의회신·판례\][^\n]*○ 검색 0건/)
   })
-  it("제목이 맞는 해석례는 목록으로, 엉뚱한 것만 나오면 확인필요로 적는다", async () => {
-    const expc = (title: string) => async (p: { target: string }) => p.target === "expc"
-      ? `<Expc><totalCnt>1</totalCnt><page>1</page><expc id="1"><법령해석례일련번호>7</법령해석례일련번호><안건명>${title}</안건명><안건번호>11-0475</안건번호></expc></Expc>`
+  it("제목이 맞는 해석례는 본문을 열어 싣고, 엉뚱한 것만 나오면 확인필요로 적는다", async () => {
+    const expc = (title: string, no: string) => async (p: { target: string; endpoint: string }) => p.target === "expc" && p.endpoint === "lawService.do"
+      ? JSON.stringify({ ExpcService: { 안건명: title, 안건번호: no, 회신일자: "20111020", 질의요지: "정북 방향 일조 기준을 적용하는지?", 회답: "적용합니다." } })
+      : p.target === "expc" ? `<Expc><totalCnt>1</totalCnt><page>1</page><expc id="1"><법령해석례일련번호>7</법령해석례일련번호><안건명>${title}</안건명><안건번호>${no}</안건번호></expc></Expc>`
       : "<Expc><totalCnt>0</totalCnt><page>1</page></Expc>"
-    const good = await run(client({ fetchApi: expc("정북방향 높이 제한(「건축법」 제61조 관련)") }).api, { query: "정북일조" })
-    expect(good).toMatch(/법제처 법령해석례 — 검색어 '일조 높이 제한': 📄 목록 확보/)
-    const far = await run(client({ fetchApi: expc("숲길 조성(「산림보호법」 제21조 관련)") }).api, { query: "정북일조" })
+    const good = await run(client({ fetchApi: expc("정북방향 높이 제한(「건축법」 제61조 관련)", "11-0475") }).api, { query: "정북일조" })
+    expect(good).toMatch(/법제처 법령해석례 — 검색어 '일조 높이 제한': 📄 본문 확인·요지 확보/)
+    expect(good).toContain("적용합니다.")
+    const far = await run(client({ fetchApi: expc("숲길 조성(「산림보호법」 제21조 관련)", "11-0999") }).api, { query: "정북일조" })
     expect(far).toMatch(/법제처 법령해석례: ⚠️ 확인필요/)
     expect(far).not.toContain("숲길 조성")
   })
@@ -122,6 +124,52 @@ describe("review_building_code", () => {
     expect(searchOrdinance.mock.calls[0][0]).toMatchObject({ nw: "2", efYd: "19000101~20250601" })
     expect(text).toContain("적용 기준일: 2025.06.01")
   })
+  it("조례를 따로 정하지 않은 쟁점도 건축 조례를 훑고, 없으면 없다고 적는다", async () => {
+    expect(await run(client().api, { query: "지하층", region: "경기도 김포시" })).toMatch(/김포시 건축조례 [^\n]*: ○ 해당 조례·조문 없음/)
+  })
+  it("시·군만 적어도 시·도를 알아내 시·도 조례까지 찾는다", async () => {
+    const text = await run(client().api, { query: "BF인증", region: "김포시" })
+    expect(text).toContain("경기도 김포시 BF인증 조례: ○ 해당 조례·조문 없음")
+    expect(text).toMatch(/\] 경기도 BF인증 조례: ○/)
+  })
+  it("목록이 시행 전 개정본만 주면 오늘 시행 중인 판을 읽는다", async () => {
+    const row = (seq: string, ef: string) => ordinRow(seq, "김포시 건축조례", "경기도 김포시").replace("20261124", ef)
+    const searchOrdinance = async (p: { nw?: string }) => `<OrdinSearch><totalCnt>1</totalCnt><page>1</page>${p.nw ? row("70", "20240101") : row("71", "29990101")}</OrdinSearch>`
+    const text = await run(client({ searchOrdinance }).api, { query: "정북일조", region: "경기도 김포시" })
+    expect(text).toContain("조례 70 원문")
+    expect(text).not.toContain("조례 71 원문")
+    expect(text).toMatch(/시행 예정 개정: ⚠️/)
+  })
+  it("별표가 한 파일에 묶인 조례에서도 주차 기준을 꺼낸다", async () => {
+    const { getAnnexes } = await import("./annex.js")
+    vi.mocked(getAnnexes).mockImplementation(async (_, a) => ({ content: [{ type: "text", text: a.bylSeq === "000100" ? "조례 - 별표\n〔별표 1〕\n요금표\n〔별표2〕\n부설주차장설치의 대상시설물 종류 및 설치기준\n134㎡당 1대" : "다른 별표" }] }))
+    const getOrdinance = async () => JSON.stringify({ LawService: { 조문: { 조: { 조제목: "부설주차장의 설치기준", 조내용: "설치기준은 별표 2와 같다" } }, 별표: { 별표단위: { 별표제목: "별표" } } } })
+    const text = await run(client({ getOrdinance }).api, { query: "부설주차장", region: "경기도 김포시" })
+    expect(text).toContain("134㎡당 1대")
+    expect(text).not.toContain("요금표")
+  })
+  it("첨부파일뿐인 고시는 원문 확보로 적지 않는다", async () => {
+    const c = client({
+      searchAdminRule: async () => "<AdmRulSearch><admrul><행정규칙일련번호>99001</행정규칙일련번호><행정규칙명>보도 설치 및 관리 지침</행정규칙명></admrul></AdmRulSearch>",
+      getAdminRule: async () => "<AdmRulService><행정규칙명>보도 설치 및 관리 지침</행정규칙명><첨부파일링크>/x</첨부파일링크><첨부파일명>지침.pdf</첨부파일명></AdmRulService>",
+    })
+    expect(await run(c.api, { query: "교통약자 이동편의시설" })).toMatch(/보도 설치 및 관리 지침: ⚠️ 확인필요/)
+  })
+  it("함께 볼 쟁점을 알려 준다", async () => {
+    expect(await run(client().api, { query: "부설주차장" })).toContain('topic="accessible_parking"')
+  })
+  it("자료가 길어도 갈래가 통째로 사라지지 않는다", async () => {
+    const long = async () => JSON.stringify({ LawService: { 조문: { 조: Array.from({ length: 5 }, (_, i) => ({ 조제목: `편의시설 ${i}`, 조내용: "가나다라 ".repeat(4_000) })) } } })
+    const rows = async () => `<OrdinSearch><totalCnt>1</totalCnt><page>1</page>${ordinRow("9", "김포시 장애인 편의시설 설치 조례", "경기도 김포시")}</OrdinSearch>`
+    const { getAnnexes } = await import("./annex.js")
+    vi.mocked(getAnnexes).mockResolvedValue({ content: [{ type: "text", text: "편의시설 기준\n".repeat(2_000) }] })
+    const text = await run(client({ getOrdinance: long, searchOrdinance: rows }).api, { query: "장애인 편의시설", region: "경기도 김포시" })
+    expect(text.length).toBeLessThanOrEqual(50_000)
+    expect(text).toContain("▶ 7. 해석례·질의회신·판례 | 행정심판 재결례")
+    // 잘라 실은 것을 원문 확보로 적지 않는다
+    expect(text).toMatch(/김포시 장애인 편의시설 설치 조례 [^\n]*: ✂️ 원문 일부/)
+    expect(text).toMatch(/시행령 별표 2[^\n]*: ✂️ 원문 일부/)
+  })
   it("모르는 질문에는 쟁점 목록을 주고 조회하지 않는다", async () => {
     const c = client()
     const r = await reviewBuildingCode(c.api, { query: "상속세" })
@@ -131,6 +179,6 @@ describe("review_building_code", () => {
   it.each(ALL_TOPICS.map(t => [t.id]))("%s: 요청 한 건의 업스트림 한도(48) 안", async topic => {
     const c = client()
     await reviewBuildingCode(c.api, { query: "x", topic, region: "서울특별시 강남구" })
-    expect(c.count()).toBeLessThanOrEqual(36)
+    expect(c.count()).toBeLessThanOrEqual(40)
   })
 })
