@@ -9,15 +9,15 @@ import { mentions, topicWords } from "./words.js"
 export type ListKind = "interpretation" | "ministry" | "case"
 
 /** 건축 인허가 분쟁의 사건명에 드는 말. "손해배상(기)"처럼 내용을 알 수 없는 사건명은 걸리지 않는다 */
-const BUILDING_CASE_RE = /건축|주택건설|사용승인|사용검사|용도변경|대수선|공사중지|공사금지|시정명령|이행강제금|개발행위|정비사업|사업시행계획|일조|주차장|소방/
+export const BUILDING_CASE_RE = /건축|주택건설|사용승인|사용검사|용도변경|대수선|공사중지|공사금지|시정명령|이행강제금|개발행위|정비사업|사업시행계획|일조|주차장|소방/
 /** 세금·부담금 사건. 국세청 자료는 사건번호가 "수원지방법원-2020-구합-66658" 꼴이다 */
-const MONEY_CASE_RE = /과세|납세|비과세|[가-힣]{2,}세(?:등|및|\s|[가-힣]{0,6}(?:부과|경정|환급|면제))|부담금|부과\s?대상|사건번호:\s*[가-힣]+-\d{4}-/
+export const MONEY_CASE_RE = /과세|납세|비과세|[가-힣]{2,}세(?:등|및|\s|[가-힣]{0,6}(?:부과|경정|환급|면제))|부담금|부과\s?대상|사건번호:\s*[가-힣]+-\d{4}-/
 
 /** 같은 "건축"이 들어도 기준 해석과 먼 사건: 사고 형사사건, 자격시험, 지방세 감면 */
-const FAR_CASE_RE = /치사|치상|자격시험|감면대상|고급오락장|과태료|웹사이트|문서위조|정보통신|예금|특수교육|특별교통수단|개발부담금|이주정착금|콜택시/
+export const FAR_CASE_RE = /치사|치상|자격시험|감면대상|고급오락장|과태료|웹사이트|문서위조|정보통신|예금|특수교육|특별교통수단|개발부담금|이주정착금|콜택시/
 
 /** 조문에 적힌 법령의 줄기 이름: "건축법 시행령" → "건축법" */
-function lawStems(topic: BuildingTopic): string[] {
+export function lawStems(topic: BuildingTopic): string[] {
   return [...new Set(topic.articles.map(([key]) => nameKey(BUILDING_LAWS[key][0].replace(/ 시행(?:령|규칙)$/, ""))))]
 }
 

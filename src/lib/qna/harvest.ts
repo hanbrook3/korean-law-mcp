@@ -46,7 +46,7 @@ export async function listAll(api: LawApiClient, target: string, query: string):
   return { total: first.total, ids }
 }
 
-const isoDate = (s: string | undefined): string => {
+export const isoDate = (s: string | undefined): string => {
   const d = (s ?? "").replace(/\D/g, "")
   return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : ""
 }

@@ -169,6 +169,7 @@ export const IMPACT_TOPICS: readonly BuildingTopic[] = [
     ],
     annexes: ["도시교통정비 촉진법 시행령 별표 1", "자연재해대책법 시행령 별표 1"],
     ordinances: [],
+    qnaFields: ["me", "mois"],
     search: ["통합심의", "영향평가"],
     related: ["traffic_impact", "environment_impact", "disaster_impact", "underground_safety", "heritage_impact", "landscape_review", "education_env", "permit_approval"],
     needs: ["대지 위치와 용도지역", "부지면적과 건축 연면적(용도별)", "세대수·층수·높이", "사업 방식(건축허가·주택사업계획승인·정비사업)", "최대 굴착깊이", "교육환경보호구역·경관지구·역사문화환경 보존지역 해당 여부"],

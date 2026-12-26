@@ -2,6 +2,7 @@
 /**
  * 질의회신 데이터베이스 만들기.
  *   LAW_OC=… node build/qna-build.js --work 폴더 --out building-qna.jsonl.gz [--books books.json] [--count-only]
+ *   LAW_OC=… node build/qna-build.js --update qna|case|all   (서버가 읽는 파일 옆에 새 자료만 덧붙인다. 판례는 이 방법으로 모은다)
  * 받은 본문을 작업 폴더에 한 줄씩 쌓아 두므로 끊겨도 다시 돌리면 이어서 받는다.
  */
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises"
@@ -9,6 +10,7 @@ import { join } from "node:path"
 import { gzipSync } from "node:zlib"
 import { LawApiClient } from "./lib/api-client.js"
 import { maskSensitiveUrl } from "./lib/fetch-with-retry.js"
+import { collectNew } from "./lib/qna/collect-new.js"
 import { fetchRecord, HARVEST_QUERIES, HARVEST_SOURCES, listAll, type HarvestSource } from "./lib/qna/harvest.js"
 import { parseQna } from "./lib/qna/store.js"
 import type { QnaRecord } from "./lib/qna/types.js"
@@ -54,7 +56,19 @@ const readRecords = async (file: string): Promise<QnaRecord[]> => {
   return raw ? parseQna(raw) : []
 }
 
+async function update(target: string): Promise<void> {
+  if (!["qna", "case", "all"].includes(target)) throw new Error("--update 는 qna, case, all 가운데 하나다")
+  const api = new LawApiClient({ apiKey: "" })
+  for (const kind of ["qna", "case"] as const) {
+    if (target !== "all" && target !== kind) continue
+    const r = await collectNew(api, kind, { pauseMs: 300, say })
+    say(`완료 ${kind}: 목록 ${r.listed}건, 새로 받은 것 ${r.added}건, 실패 ${r.failures.length}건\n${r.failures.slice(0, 20).join("\n")}`)
+  }
+}
+
 async function main(): Promise<void> {
+  const target = arg("update")
+  if (process.argv.includes("--update")) return update(target ?? "")
   const [work, out, books] = [arg("work") ?? "qna-work", arg("out") ?? "building-qna.jsonl.gz", arg("books")]
   const countOnly = process.argv.includes("--count-only")
   await mkdir(work, { recursive: true })

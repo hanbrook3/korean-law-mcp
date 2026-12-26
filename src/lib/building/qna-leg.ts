@@ -4,6 +4,7 @@ import { searchQna, type QnaHit } from "../qna/search.js"
 import { loadQna } from "../qna/store.js"
 import type { QnaTier } from "../qna/types.js"
 import { guard, type Source } from "./leg.js"
+import { qnaFocus } from "./qna-focus.js"
 import type { BuildingTopic } from "./types.js"
 
 const TITLE = "모아 둔 질의회신"
@@ -20,20 +21,20 @@ export function qnaLegs(topic: BuildingTopic, query: string | undefined, keyword
     work: () => guard(TITLE, async () => {
       const store = await loadQna()
       if (!store) return []
-      const must = keyword ? [keyword] : (topic.core ?? topic.words)
+      const focus = qnaFocus(topic, query, keyword)
       const picked = new Map<string, QnaHit>()
       let total = 0
       const fill = (tiers: readonly QnaTier[]) => {
         for (const text of [query ?? "", ...(keyword ? [keyword] : []), ...topic.search]) {
           if (picked.size >= MAX || !text.trim()) continue
-          const r = searchQna(store.docs, { text, must, context: topic.context, tiers, limit: MAX })
+          const r = searchQna(store.docs, { text, focus, tiers, limit: MAX })
           total = Math.max(total, r.total)
           for (const hit of r.hits) if (picked.size < MAX) picked.set(hit.doc.rec.id, hit)
         }
       }
       fill(TIERS)
       if (picked.size < ENOUGH) fill(["moleg"])
-      const size = `${store.docs.length.toLocaleString("en-US")}건`
+      const size = `${store.docs.length.toLocaleString("en-US")}건(${store.updated}까지 갱신)`
       if (picked.size === 0) return { title: TITLE, status: "empty", text: `모아 둔 ${size}에서 이 쟁점의 말이 든 것을 찾지 못했다. 사례가 없다는 뜻이 아니다` }
       const hits = [...picked.values()]
       return {

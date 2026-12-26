@@ -85,16 +85,16 @@ describe("search_building_qna", () => {
   it("설치되지 않은 서버에서는 그렇다고 답하고 법규검토 갈래는 만들지 않는다", async () => {
     vi.stubEnv("BUILDING_QNA_DB", "")
     vi.stubEnv("HOME", dir)
-    expect(out(await searchBuildingQna(api, { query: "다락", limit: 5 }))).toContain("[NOT_CONFIGURED]")
+    expect(out(await searchBuildingQna(api, { query: "다락", limit: 5, kind: "qna" }))).toContain("[NOT_CONFIGURED]")
     expect(await qnaLegs(ALL_TOPICS[0], "건폐율")[0].work()).toEqual([])
   })
   it("출처·기관·회신일과 참고자료라는 표시를 싣고, id 로 전문을 연다", async () => {
     await install(SAMPLE)
-    const list = out(await searchBuildingQna(api, { query: "필로티 주차장 바닥면적", limit: 5 }))
+    const list = out(await searchBuildingQna(api, { query: "필로티 주차장 바닥면적", limit: 5, kind: "qna" }))
     expect(list).toContain("국토교통부 / 2020.01.02")
     expect(list).toContain("질의회신집(참고자료, 법령 아님)")
-    expect(out(await searchBuildingQna(api, { id: "a", limit: 5 }))).toContain("산입하지 아니함")
-    expect(out(await searchBuildingQna(api, { query: "없는낱말뿐", limit: 5 }))).toContain("사례가 없다는 뜻이 아니다")
+    expect(out(await searchBuildingQna(api, { id: "a", limit: 5, kind: "qna" }))).toContain("산입하지 아니함")
+    expect(out(await searchBuildingQna(api, { query: "없는낱말뿐", limit: 5, kind: "qna" }))).toContain("사례가 없다는 뜻이 아니다")
   })
   it("지정한 파일이 없거나 깨졌으면 조회 실패로 남긴다", async () => {
     vi.stubEnv("BUILDING_QNA_DB", join(dir, "none.gz"))
@@ -103,10 +103,10 @@ describe("search_building_qna", () => {
   })
   it("파일이 바뀌면 다시 읽는다", async () => {
     const path = await install([SAMPLE[0]])
-    expect((await searchBuildingQna(api, { id: "b", limit: 5 })).isError).toBe(true)
+    expect((await searchBuildingQna(api, { id: "b", limit: 5, kind: "qna" })).isError).toBe(true)
     await install(SAMPLE)
     await utimes(path, new Date(), new Date(Date.now() + 5_000))
-    expect((await searchBuildingQna(api, { id: "b", limit: 5 })).isError).toBeUndefined()
+    expect((await searchBuildingQna(api, { id: "b", limit: 5, kind: "qna" })).isError).toBeUndefined()
   })
 })
 

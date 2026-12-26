@@ -14,6 +14,7 @@ import { guideSources } from "./guides.js"
 import { markCut, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { ordinanceLegs } from "./ordinances.js"
 import { decisionLegs } from "./references.js"
+import { caseLegs, dropRepeated } from "./case-leg.js"
 import { qnaLegs } from "./qna-leg.js"
 import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
 import { statuteLegs } from "./statutes.js"
@@ -96,7 +97,7 @@ function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan
     { heading: "4. 고시(행정규칙)", sources: adminRuleLegs(ctx, topic, rulesOf(input), input.query, keyword) },
     { heading: "5. 시행령", sources: tier("시행령") },
     { heading: "6. 법률", sources: tier("법률") },
-    { heading: "7. 해석례·질의회신·판례", sources: [...decisionLegs(ctx, topic, keyword), ...qnaLegs(topic, input.query, keyword)] },
+    { heading: "7. 해석례·질의회신·판례", sources: [...decisionLegs(ctx, topic, keyword), ...qnaLegs(topic, input.query, keyword), ...caseLegs(topic, input.query, keyword)] },
     { heading: "8. 협회·기관 자료(법령 아님)", sources: guideSources(topic.id) },
   ].filter(s => s.sources.length > 0)
 }
@@ -108,9 +109,9 @@ export async function collectReview(api: LawApiClient, input: ReviewInput, deadl
   const sections = sectionSources(ctx, input, found.ok ? found.value : typed)
   return Promise.all(sections.map(async s => ({
     heading: s.heading,
-    legs: (await Promise.all(s.sources.map(async src => {
+    legs: dropRepeated((await Promise.all(s.sources.map(async src => {
       const r = await raceDeadline(deadline, src.work())
       return r.ok ? r.value : [{ title: src.title, status: "failed" as const, text: "시간 한도 안에 받지 못했다" }]
-    }))).flat().map(leg => markCut({ ...leg, text: tidy(leg.text) })),
+    }))).flat().map(leg => markCut({ ...leg, text: tidy(leg.text) }))),
   })))
 }

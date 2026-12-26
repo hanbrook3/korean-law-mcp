@@ -115,6 +115,8 @@ export interface BuildingTopic {
   core?: readonly string[]
   /** core 의 말이 다른 분야에서도 쓰일 때, 모아 둔 질의회신에서 분야를 가르는 말 */
   context?: readonly string[]
+  /** ministries 말고도 모아 둔 회신을 받아들일 분야. 조회 수는 늘지 않는다 */
+  qnaFields?: readonly Ministry[]
   /** 이 쟁점에서 자주 찾는 법제처 해석례 번호. 원문을 열어 보기 전에는 근거로 쓰지 않는다 */
   cases?: readonly string[]
 }
