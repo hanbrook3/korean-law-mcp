@@ -85,6 +85,20 @@ describe("search_building_data", () => {
     expect(f.text).not.toContain(encodeURIComponent(KEY))
   }, 20_000)
 
+  it("동시에 셋까지만 부르고, 깨진 응답은 한 번 더 부른다", async () => {
+    let now = 0, most = 0, broken = true
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      most = Math.max(most, ++now)
+      await new Promise(r => setTimeout(r, 5))
+      now--
+      if (broken) { broken = false; return new Response("busy") }
+      return new Response(wrap(item({ platPlc: "가", mainPurpsCdNm: "단독주택" }), 1))
+    }))
+    const r = await Promise.all([1, 2, 3].map(() => ask({ kind: "building_register", code: PNU, detail: true })))
+    expect(r.every(x => !x.isError)).toBe(true)
+    expect(most).toBe(3)
+  })
+
   it("입력을 풀이한다", async () => {
     expect(parcelParams("1111018400202100010")).toMatchObject({ platGbCd: "1", bun: "0210", ji: "0010" })
     expect(zoneCode("제2종 일반주거지역")).toBe("UQA122")

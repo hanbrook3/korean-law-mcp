@@ -69,7 +69,7 @@ export async function permits(key: string, which: "permit" | "housing", q: Build
   const k = PERMITS[which]
   const p = parcelParams(q.code)
   const one = q.code.length === 19
-  const get = (op: string) => listPortal(key, `${k.service}/${k.prefix}${op}`, p, 100, one ? 5 : MAX_PAGES)
+  const get = (op: string) => listPortal(key, `${k.service}/${k.prefix}${op}`, p, 100, op === "BasisOulnInfo" ? MAX_PAGES : 5)
   const base = await get("BasisOulnInfo")
   // 업스트림의 startDate·endDate 는 허가일이 아니라 자료 생성일이라 받은 뒤 허가일로 거른다
   const inRange = (r: Row) => (!q.from || (r[k.date] ?? "") >= q.from) && (!q.to || has(r[k.date]) && r[k.date] <= q.to)

@@ -34,16 +34,37 @@ export const tagOf = (xml: string, tag: string): string => cleanHtml(tagsOf(xml,
 export const rowsOf = (xml: string): Row[] => tagsOf(xml, "item").map(item =>
   Object.fromEntries([...item.matchAll(/<(\w+)>([^<]*)<\/\1>/g)].map(m => [m[1], cleanHtml(m[2])])))
 
+/** 한꺼번에 많이 부르면 503 이나 깨진 응답이 온다(2026-12-27 실측, 20여 건 동시). 셋씩만 보낸다 */
+const MAX_ACTIVE = 3
+let active = 0
+const waiting: Array<() => void> = []
+async function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  // 자리는 끝난 쪽이 바로 넘겨주므로 기다린 쪽은 다시 세지 않는다
+  if (active >= MAX_ACTIVE) await new Promise<void>(resolve => waiting.push(resolve))
+  else active++
+  try { return await job() } finally {
+    const next = waiting.shift()
+    if (next) next()
+    else active--
+  }
+}
+
+async function fetchXml(key: string, path: string, params: Record<string, string>): Promise<string> {
+  const response = await fetchWithRetry(`${BASE}/${path}?${new URLSearchParams({ ...params, serviceKey: key })}`)
+  if (response.status === 401 || response.status === 403) throw new Error(`공공데이터포털이 ${response.status} 로 거절했다. ${path.split("/")[0]} 의 활용신청과 인증키를 확인한다`)
+  if (!response.ok) throw new Error(`공공데이터포털 HTTP ${response.status}. 잠시 뒤 다시 조회한다`)
+  const charset = /euc-kr/i.test(response.headers.get("content-type") ?? "") ? "euc-kr" : "utf-8"
+  return new TextDecoder(charset).decode(await readResponseBytes(response))
+}
+
 /** 정상 응답의 XML. 주소에 키가 실리므로 오류 글에서 키를 지운다 */
 export async function callPortal(key: string, path: string, params: Record<string, string>): Promise<string> {
   try {
-    const response = await fetchWithRetry(`${BASE}/${path}?${new URLSearchParams({ ...params, serviceKey: key })}`)
-    if (response.status === 401 || response.status === 403) throw new Error(`공공데이터포털이 ${response.status} 로 거절했다. ${path.split("/")[0]} 의 활용신청과 인증키를 확인한다`)
-    if (!response.ok) throw new Error(`공공데이터포털 HTTP ${response.status}`)
-    const charset = /euc-kr/i.test(response.headers.get("content-type") ?? "") ? "euc-kr" : "utf-8"
-    const xml = new TextDecoder(charset).decode(await readResponseBytes(response))
-    const code = tagOf(xml, "resultCode")
-    if (!/^0+$/.test(code)) throw new Error(`공공데이터포털 응답 ${code || "형식 오류"}: ${tagOf(xml, "resultMsg") || tagOf(xml, "returnAuthMsg") || tagOf(xml, "errMsg")}`)
+    let xml = await inTurn(() => fetchXml(key, path, params))
+    // 200 인데 결과 코드가 없는 깨진 응답은 한 번 더 부른다
+    if (!tagOf(xml, "resultCode") && !tagOf(xml, "returnReasonCode")) xml = await inTurn(() => fetchXml(key, path, params))
+    const code = tagOf(xml, "resultCode") || tagOf(xml, "returnReasonCode")
+    if (!/^0+$/.test(code)) throw new Error(`공공데이터포털 응답 ${code || "형식 오류"}: ${tagOf(xml, "resultMsg") || tagOf(xml, "returnAuthMsg") || cleanHtml(xml).slice(0, 80)}`)
     return xml
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
