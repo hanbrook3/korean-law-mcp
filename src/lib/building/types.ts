@@ -6,8 +6,10 @@ export type LawTier = "법률" | "시행령" | "시행규칙"
 export const BUILDING_LAWS = {
   건축법: ["건축법", "법률"],
   건축영: ["건축법 시행령", "시행령"],
+  건축규칙: ["건축법 시행규칙", "시행규칙"],
   피난규칙: ["건축물의 피난ㆍ방화구조 등의 기준에 관한 규칙", "시행규칙"],
   설비규칙: ["건축물의 설비기준 등에 관한 규칙", "시행규칙"],
+  구조규칙: ["건축물의 구조기준 등에 관한 규칙", "시행규칙"],
   국토법: ["국토의 계획 및 이용에 관한 법률", "법률"],
   국토영: ["국토의 계획 및 이용에 관한 법률 시행령", "시행령"],
   주차법: ["주차장법", "법률"],
@@ -17,6 +19,7 @@ export const BUILDING_LAWS = {
   주택영: ["주택법 시행령", "시행령"],
   주택규칙: ["주택법 시행규칙", "시행규칙"],
   주택기준: ["주택건설기준 등에 관한 규정", "시행령"],
+  주택기준규칙: ["주택건설기준 등에 관한 규칙", "시행규칙"],
   녹색법: ["녹색건축물 조성 지원법", "법률"],
   녹색영: ["녹색건축물 조성 지원법 시행령", "시행령"],
   편의법: ["장애인ㆍ노인ㆍ임산부 등의 편의증진 보장에 관한 법률", "법률"],
@@ -82,6 +85,8 @@ export interface AdminRuleRef {
   keyword: string
   /** 기준이 고시 별표에 있을 때 별표 제목에 든 말(정규식) */
   annex?: string
+  /** 본문이 첨부파일로만 오는 고시. 파일을 한 번 더 받으므로 조회 수를 하나 더 셈한다 */
+  file?: true
 }
 
 export type Ministry = "molit" | "nfa" | "mohw" | "me" | "motie" | "mois" | "moe" | "khs"
@@ -96,14 +101,20 @@ export interface TopicFacet {
   annexes?: readonly string[]
 }
 
+export interface TopicExtra {
+  words: readonly string[]
+  articles?: readonly ArticleRef[]
+  annexes?: readonly string[]
+}
+
 export interface BuildingTopic {
   id: string
   label: string
   /** 질문에서 이 쟁점을 알아보는 말. 긴 말일수록 점수가 높다 */
   words: readonly string[]
   articles: readonly ArticleRef[]
-  /** 물음에 words 가 있을 때만 더 싣는 조문. 조회 수를 셈한 대로 두려고 articles 에 이미 있는 법령에서만 고른다 */
-  articlesWhen?: ReadonlyArray<{ words: readonly string[]; articles: readonly ArticleRef[] }>
+  /** 물음에 words 가 있을 때만 더 싣는 조문과 별표. 앞에 적은 것부터 조회 한도가 허락하는 만큼 더한다(resolve.ts) */
+  articlesWhen?: ReadonlyArray<TopicExtra>
   /** 기준표가 별표에 있는 법령: "주차장법 시행령 별표 1". 번호 없는 별표는 "별표"로 끝낸다 */
   annexes?: readonly string[]
   /** 긴 법령 별표에서 용도보다 먼저 실을 부분을 가르는 말. 별표가 용도가 아니라 지역이나 사업으로 나뉠 때 적는다 */

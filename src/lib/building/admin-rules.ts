@@ -4,6 +4,7 @@ import { parseAdminRuleRows, type AdminRuleVersion } from "../admin-rule-history
 import { nameKey } from "../law-search.js"
 import { queryWordsOf } from "../qna/search.js"
 import { dropRules } from "./annex-table.js"
+import { lawFileText, pickAttachment } from "./file-text.js"
 import { clip, guard, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { RULE_CATALOG, type CatalogRule } from "./rule-catalog.js"
 import { annexExcerpt } from "./rule-annex.js"
@@ -33,6 +34,14 @@ const sameRule = (rowName: string, name: string): boolean => {
   return row === key || row.startsWith(`${key}(`)
 }
 
+/** 본문은 "첨부파일 참조"뿐이고 기준은 파일에 있는 고시가 있다. 파일을 글로 풀어 본문처럼 고른다 */
+async function fromAttachment(doc: AdminRuleDoc): Promise<{ doc: AdminRuleDoc } | { reason: string }> {
+  const pick = pickAttachment(doc.attachments)
+  if (!pick) return { reason: "기준 본문으로 보이는 첨부파일이 없다" }
+  const r = await lawFileText(pick.link)
+  return "reason" in r ? r : { doc: { ...doc, articlesText: r.text, hasContent: true, parsed: undefined } }
+}
+
 function ruleLeg(ctx: ReviewContext, ref: AdminRuleRef, terms: RuleTerms): Source {
   return {
     title: ref.name,
@@ -40,11 +49,13 @@ function ruleLeg(ctx: ReviewContext, ref: AdminRuleRef, terms: RuleTerms): Sourc
       const rows = parseAdminRuleRows(await ctx.api.searchAdminRule({ query: ref.name, display: 20, apiKey: ctx.apiKey }))
       const row = rows.find(r => nameKey(r.name) === nameKey(ref.name)) ?? rows.find(r => sameRule(r.name, ref.name))
       if (!row) return { title: ref.name, status: "check", text: "현행 고시에서 같은 이름을 찾지 못했다. 이름이 바뀌었거나 폐지됐는지 확인한다" }
-      const doc = await loadAdminRuleDoc(ctx.api, row.serial, ctx.apiKey)
-      if (isNoticeOnly(doc)) {
-        const files = doc.attachments.map(a => a.name).join(", ")
-        return { title: row.name, status: "check", text: `기준이 첨부파일로만 있어 글을 싣지 못했다${files ? `: ${files}` : ""}. 원본 파일을 연다(일련번호 ${row.serial})` }
+      const received = await loadAdminRuleDoc(ctx.api, row.serial, ctx.apiKey)
+      const file = isNoticeOnly(received) ? await fromAttachment(received) : undefined
+      if (file && "reason" in file) {
+        const files = received.attachments.map(a => `${a.name} ${a.link}`).join(", ")
+        return { title: row.name, status: "check", text: `기준이 첨부파일로만 있는데 글을 싣지 못했다(${file.reason})${files ? `: ${files}` : ""}. 원본 파일을 연다(일련번호 ${row.serial})` }
       }
+      const doc = file ? file.doc : received
       const note = ctx.date ? "⚠️ 현행 고시다. 기준일에 시행 중이던 고시는 따로 확인한다\n" : ""
       const picked = ruleExcerpt(doc, terms, RULE_MAX)
       const how = `get_admin_rule 에 id ${row.serial}`
@@ -75,12 +86,16 @@ export function pickCatalog(topic: BuildingTopic, query: string, max: number): C
     .map(r => r.rule)
 }
 
-/** 기관 안 주차장 운영규정처럼 설계 기준이 아닌 것이 제목 검색에 많이 걸린다 */
+/** 제목 검색에는 학자금 고시와 산업단지 승인 고시까지 걸린다(2026-12-27 전 쟁점 점검). 건축 설계 기준의 이름만 남긴다 */
 const DESIGN_ORG = /국토교통부|소방청|국립소방연구원|보건복지부|기후에너지환경부|산업통상부|행정안전부|과학기술정보통신부|교육부|국가유산청/
-const NOT_DESIGN = /기준시가|가격|표준계약서|인증기관|시험기관|위탁기관|지정 고시|지정고시|통계|수수료|운영세칙|선정지침|회계|임대료|공모|성능인증 및 제품검사|형식승인|우수품질인증/
+const DESIGN_NAME = /건축|주택|주차|승강|화재안전|피난|방화|내화|내진|단열|조경|편의시설|장애물없는|보도설치|설계기준|설계및설치|설치기준|시설기준|영향평가.*지침|협의업무|지표조사|지구단위계획/
+const NOT_DESIGN = /기준시가|가격|표준계약서|기관|지정고시|통계|수수료|운영세칙|운영규정|운영규칙|선정지침|회계|임대료|공모|성능인증및제품검사|형식승인|우수품질인증|대가|대행|비용|기술자|경력|교육|교환|업자|능력|정보|온실가스|목표관리|모니터링|이행전략|후원명칭|고시제|승인$|변경$|결정$|처분|터널|철도|항공|항만|댐|골프장|국가산업단지|재정영향|후보지|신고서|관리업체|하도급|보험/
 
 export const designRules = (rows: readonly AdminRuleVersion[]): AdminRuleVersion[] =>
-  rows.filter(r => DESIGN_ORG.test(r.org) && !NOT_DESIGN.test(r.name))
+  rows.filter(r => { const name = nameKey(r.name); return DESIGN_ORG.test(r.org) && DESIGN_NAME.test(name) && !NOT_DESIGN.test(name) })
+
+/** 화재안전기준은 기술기준(NFTC)과 성능기준(NFPC)이 짝이다. 하나를 열었으면 나머지는 새 고시가 아니다 */
+const fireKey = (name: string): string => nameKey(name).replace(/화재안전(?:기술|성능)기준.*$/, "화재안전기준")
 
 /** 목록에 없는 고시도 제목으로 찾는다. 열지 않은 것을 숨기지 않는다 */
 function othersLeg(ctx: ReviewContext, topic: BuildingTopic, opened: readonly string[], search: string | undefined): Source {
@@ -88,22 +103,20 @@ function othersLeg(ctx: ReviewContext, topic: BuildingTopic, opened: readonly st
   return {
     title,
     work: () => guard(title, async () => {
-      const isOpened = (name: string) => opened.some(o => sameRule(name, o))
+      const isOpened = (name: string) => opened.some(o => sameRule(name, o) || fireKey(o) === fireKey(name))
       const known = (RULE_CATALOG[topic.id] ?? []).map(r => r.name).filter(name => !isOpened(name))
-      const lines = known.length ? [`정해 둔 목록 가운데 열지 않은 것: ${known.join(" / ")}`] : []
-      if (search) {
-        const xml = await ctx.api.searchAdminRule({ query: search, display: 100, apiKey: ctx.apiKey })
-        const found = designRules(parseAdminRuleRows(xml)).filter(r => !isOpened(r.name) && !known.some(k => sameRule(r.name, k)))
-        lines.push(found.length
-          ? `제목에 '${search}'이(가) 든 현행 고시: ${found.slice(0, FOUND_MAX).map(r => `${r.name}(${r.org}, 일련번호 ${r.serial})`).join(" / ")}${found.length > FOUND_MAX ? ` 외 ${found.length - FOUND_MAX}건` : ""}`
-          : `제목에 '${search}'이(가) 든 다른 설계 관련 고시는 찾지 못했다`)
-      } else {
-        lines.push("조회 한도 때문에 제목 검색은 하지 않았다")
-      }
-      const pending = known.length > 0 || !search || lines.some(l => l.includes("일련번호"))
+      const found = search
+        ? designRules(parseAdminRuleRows(await ctx.api.searchAdminRule({ query: search, display: 100, apiKey: ctx.apiKey })))
+          .filter(r => !isOpened(r.name) && !known.some(k => sameRule(r.name, k) || fireKey(k) === fireKey(r.name)))
+        : []
+      if (known.length === 0 && found.length === 0) return []
       return {
-        title: pending ? `${title}(열지 않음)` : title, status: pending ? "check" : "empty",
-        text: [...lines, ...(pending ? ["물음과 관련된 것은 execute_tool(tool_name=\"search_admin_rule\", params={query})로 찾아 get_admin_rule 로 연다"] : [])].join("\n"),
+        title, status: "note",
+        text: [
+          ...(known.length ? [`이 쟁점의 고시 가운데 물음의 말에 걸리지 않아 열지 않은 것: ${known.join(" / ")}`] : []),
+          ...(found.length ? [`제목에 '${search}'이(가) 든 그 밖의 현행 고시: ${found.slice(0, FOUND_MAX).map(r => `${r.name}(${r.org}, 일련번호 ${r.serial})`).join(" / ")}${found.length > FOUND_MAX ? ` 외 ${found.length - FOUND_MAX}건` : ""}`] : []),
+          "물음과 관련된 것이 있으면 execute_tool(tool_name=\"search_admin_rule\", params={query})로 찾아 get_admin_rule 로 연다",
+        ].join("\n"),
       }
     }),
   }

@@ -25,6 +25,8 @@ export interface QnaQuery {
   agency?: string
   tiers?: readonly QnaTier[]
   limit?: number
+  /** 이 글로 시작하는 id 만 */
+  only?: string
 }
 
 const TITLE = 4
@@ -34,7 +36,7 @@ const ANSWER = 1
 export function searchQna(docs: readonly QnaDoc[], q: QnaQuery): { total: number; hits: QnaHit[] } {
   const words = queryWordsOf(q.text).map(w => nameKey(w))
   const pool = docs.filter(d =>
-    (!q.agency || nameKey(`${d.rec.agency}${d.rec.source}`).includes(nameKey(q.agency))) && (!q.tiers || q.tiers.includes(d.rec.tier)))
+    (!q.agency || nameKey(`${d.rec.agency}${d.rec.source}`).includes(nameKey(q.agency))) && (!q.tiers || q.tiers.includes(d.rec.tier)) && (!q.only || d.rec.id.startsWith(q.only)))
   const inDoc = (d: QnaDoc, w: string) => d.title.includes(w) || d.question.includes(w) || d.answer.includes(w)
   const idf = new Map(words.map(w => [w, Math.log(1 + pool.length / (1 + pool.reduce((n, d) => n + (inDoc(d, w) ? 1 : 0), 0)))]))
   const phrase = words.length > 1 ? words.join("") : ""

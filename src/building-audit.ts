@@ -52,7 +52,7 @@ async function audit(api: LawApiClient, out: string, only?: string[]): Promise<n
 async function sources(api: LawApiClient, out: string): Promise<void> {
   const rows: unknown[] = []
   const refs = new Map<string, Set<string>>()
-  for (const t of ALL_TOPICS) for (const [key, jo] of [...t.articles, ...(t.articlesWhen ?? []).flatMap(w => w.articles)]) refs.set(BUILDING_LAWS[key][0], (refs.get(BUILDING_LAWS[key][0]) ?? new Set()).add(jo))
+  for (const t of ALL_TOPICS) for (const [key, jo] of [...t.articles, ...(t.articlesWhen ?? []).flatMap(w => w.articles ?? [])]) refs.set(BUILDING_LAWS[key][0], (refs.get(BUILDING_LAWS[key][0]) ?? new Set()).add(jo))
   for (const [name, jos] of refs) {
     const law = (await findLaws(api, name, undefined, 10)).find(l => nameKey(l.lawName) === nameKey(name))
     for (const jo of jos) {
@@ -61,7 +61,7 @@ async function sources(api: LawApiClient, out: string): Promise<void> {
     }
     say(`${name} ${jos.size}개 조`)
   }
-  for (const ref of new Set(ALL_TOPICS.flatMap(t => [...(t.annexes ?? []), ...(t.facets ?? []).flatMap(f => f.annexes ?? [])]))) {
+  for (const ref of new Set(ALL_TOPICS.flatMap(t => [...(t.annexes ?? []), ...(t.articlesWhen ?? []).flatMap(w => w.annexes ?? []), ...(t.facets ?? []).flatMap(f => f.annexes ?? [])]))) {
     const [, lawName, annexNo] = ref.match(ANNEX_REF_RE)!
     const r = await getAnnexes(api, { lawName, ...(annexNo ? { annexNo } : { bylSeq: "000000" }), knd: "1" })
     rows.push({ name: lawName, annex: annexNo ?? "", text: r.content?.[0]?.text ?? "" })

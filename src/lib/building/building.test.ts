@@ -6,7 +6,8 @@ import { fixedCalls, readBudget, ruleCalls, rulePlan } from "./budget.js"
 import { ANNEX_REF_RE } from "./annexes.js"
 import { tablesToText } from "./annex-table.js"
 import { kindMatches } from "./ordinance-kinds.js"
-import { citedAnnexes, pickArticles, splitBundle, unopenedAnnexes } from "./ordinances.js"
+import { splitBundle } from "./ordinance-annex.js"
+import { citedAnnexes, pickArticles } from "./ordinances.js"
 import { focusExcerpt, tidy, useWords } from "./words.js"
 import { nameKey } from "../law-search.js"
 import { pickRelevant, splitItems } from "./relevance.js"
@@ -187,14 +188,6 @@ describe("긴 별표에서 먼저 실을 부분", () => {
     const { text: shown, omitted } = focusExcerpt(text, [], ["국토의 계획 및 이용에 관한 법률"], 900)
     expect(shown).toContain("1. 「국토의")
     expect(omitted.join()).toContain("산지관리법")
-  })
-})
-
-describe("조례 별표", () => {
-  it("조문이 가리킨 별표 가운데 열지 않은 것만 알린다", () => {
-    expect(unopenedAnnexes(["1", "2"], "경기도 교통영향평가 대상사업 및 범위에 관한 조례 [별표 2] 교통영향평가 대상사업의 범위 (제3조관련)")).toEqual(["1"])
-    expect(unopenedAnnexes(["1", "1의2"], "가 조례 [별표 1의2] 기준")).toEqual(["1"])
-    expect(unopenedAnnexes(["3"], "나 조례 별표 3")).toEqual([])
   })
 })
 

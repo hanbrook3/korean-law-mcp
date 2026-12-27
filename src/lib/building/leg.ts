@@ -4,8 +4,8 @@ import type { LawApiClient } from "../api-client.js"
 import type { LooseToolResponse } from "../types.js"
 import { getRequestSignal, throwIfRequestCancelled } from "../session-state.js"
 
-/** ok 원문 확보 · partial 원문을 받았으나 일부만 실음 · read 본문을 열어 요지 확보 · absent 끝까지 찾아봤으나 해당 조례·조문 없음 · check 받았으나 확인 필요 · empty 검색 0건 · failed 조회 실패 */
-export type LegStatus = "ok" | "partial" | "read" | "absent" | "check" | "empty" | "failed"
+/** ok 원문 확보 · partial 원문을 받았으나 일부만 실음 · read 본문을 열어 요지 확보 · absent 끝까지 찾아봤으나 해당 조례·조문 없음 · check 받았으나 확인 필요 · empty 검색 0건 · none 찾아봤으나 쟁점에 맞는 것 없음 · note 알아 둘 것(확인할 일이 아님) · failed 조회 실패 */
+export type LegStatus = "ok" | "partial" | "read" | "absent" | "check" | "empty" | "none" | "note" | "failed"
 
 export interface Leg {
   title: string
@@ -17,7 +17,7 @@ export interface Leg {
 export interface Source { title: string; work: () => Promise<Leg[]> }
 
 export const LEG_MARK: Record<LegStatus, string> = {
-  ok: "✅ 원문 확보", partial: "✂️ 원문 일부만 실음(전문 확인 필요)", read: "📄 본문 확인·요지 확보", absent: "○ 해당 조례·조문 없음(자동 확인)", check: "⚠️ 확인필요", empty: "○ 검색 0건", failed: "❌ 조회 실패(확인필요)",
+  ok: "✅ 원문 확보", partial: "✂️ 원문 일부만 실음(전문 확인 필요)", read: "📄 본문 확인·요지 확보", absent: "○ 해당 조례·조문 없음(자동 확인)", check: "⚠️ 확인필요", empty: "○ 검색 0건", none: "○ 찾아봤으나 맞는 것 없음", note: "ℹ️ 참고", failed: "❌ 조회 실패(확인필요)",
 }
 
 export interface ReviewContext {
@@ -27,6 +27,8 @@ export interface ReviewContext {
   date?: string
   /** 해석례·판례 본문을 더 열 수 있는 횟수. 요청 한 건의 업스트림 한도(48)를 넘기지 않게 갈래들이 나눠 쓴다 */
   reads: { left: number }
+  /** 조문이 가리킨 조례 별표 파일을 더 열 수 있는 횟수 */
+  annexReads: { left: number }
 }
 
 /** 잘라 실은 자료를 "원문 확보"로 적으면 빠진 기준을 없는 것으로 읽는다 */

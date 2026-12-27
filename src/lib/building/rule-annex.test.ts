@@ -1,3 +1,5 @@
+import { fixedCalls } from "./budget.js"
+import { resolveTopic } from "./resolve.js"
 import { describe, expect, it } from "vitest"
 import type { AdminRuleDoc } from "../admin-rule-doc.js"
 import { queryWordsOf } from "../qna/search.js"
@@ -47,10 +49,13 @@ describe("물음에 걸릴 때만 싣는 조문", () => {
     expect(jo("parking", "부설주차장 대수")).not.toContain("제16조의5")
     expect(jo("permit_approval", "안전영향평가 대상")).toContain("제10조의3")
   })
-  it("이미 여는 법령의 조문만 더해 조회 수가 늘지 않는다", () => {
+  it("모두 걸려도 조회 한도를 넘지 않는다", () => {
     for (const t of ALL_TOPICS) {
-      const laws = new Set(t.articles.map(a => a[0]))
-      expect((t.articlesWhen ?? []).flatMap(w => w.articles).filter(a => !laws.has(a[0])), t.id).toEqual([])
+      const all = (t.articlesWhen ?? []).flatMap(w => w.words).join(" ")
+      for (const dated of [false, true]) {
+        const base = fixedCalls(t, dated)
+        expect(fixedCalls(resolveTopic(t, all, "", dated).topic, dated), t.id).toBeLessThanOrEqual(Math.max(base, 43))
+      }
     }
   })
 })

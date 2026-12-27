@@ -6,7 +6,7 @@ import { escapeRegex } from "../escape-regex.js"
 import { nameKey } from "../law-search.js"
 import type { QnaDoc } from "../qna/store.js"
 import { FAR_CASE_RE, lawStems, MONEY_CASE_RE } from "./relevance.js"
-import type { BuildingTopic, Ministry } from "./types.js"
+import { BUILDING_LAWS, type BuildingTopic, type Ministry } from "./types.js"
 
 /** 건축 기준과 먼 물음: 비용 부담, 농지, 약국 개설, 관리 분쟁 */
 const FAR_TITLE_RE = /농지전용|약국|의료기관개설|사업자선정|용역비|과징금|주거이전비|보상여부/
@@ -36,19 +36,32 @@ function caseFocus({ rec, title, question, answer }: QnaDoc, topic: BuildingTopi
   return countOf(answer, must) >= (question ? 2 : 3) ? 1 : 0
 }
 
+/** 제목이 이 쟁점의 조문을 콕 집어 물었는가: "(「건축법 시행령」 제119조제1항 관련)" */
+export function citesArticle(topic: BuildingTopic): (title: string) => boolean {
+  const refs = topic.articles.map(([law, jo]) => new RegExp(`[「｢]${escapeRegex(lower(BUILDING_LAWS[law][0]))}[」｣]${jo}(?!의?\\d)`))
+  return title => refs.some(re => re.test(lower(title)))
+}
+
 /** 0 이면 싣지 않는다. 제목에서 쟁점을 물은 것은 2, 글에서만 다룬 것은 1 */
 export function qnaFocus(topic: BuildingTopic, query = "", keyword?: string): (doc: QnaDoc) => number {
   const must = (keyword ? [keyword] : (topic.core ?? topic.words)).map(lower)
   const context = (topic.context ?? []).map(lower)
   const fields = new Set<string>([...(topic.ministries ?? []), ...(topic.qnaFields ?? []), ...(FIRE_RE.test(`${query} ${keyword ?? ""}`) ? ["nfa"] : [])])
   const stems = lawStems(topic)
+  const cites = citesArticle(topic)
   return doc => {
     const { rec, title, question } = doc
+    if (!keyword && topic.cases?.includes(rec.docNo)) return 2
     const field = fieldOf(rec.id)
     if (field && !fields.has(field)) return 0
     if (FAR_TITLE_RE.test(title) || MONEY_CASE_RE.test(rec.title) || FAR_CASE_RE.test(rec.title)) return 0
     if (context.length > 0 && !context.some(w => title.includes(w) || question.includes(w) || doc.answer.includes(w))) return 0
     if (rec.tier === "court") return caseFocus(doc, topic, must, keyword)
+    if (!keyword && rec.topics) {
+      // 다룬 쟁점을 미리 가려 둔 회신. 가린 것이 틀릴 수도 있어 제목이 이 쟁점의 조문을 물은 것은 남긴다
+      if (!rec.topics.includes(topic.id) && !cites(rec.title)) return 0
+      return must.some(w => title.includes(w)) ? 2 : countOf(question, must) + countOf(doc.answer, must) > 0 ? 1 : 0
+    }
     if (must.some(w => title.includes(w))) return 2
     // 해석례 제목의 「」에 이 쟁점의 법령이 없으면 다른 법령을 물은 것이다
     if (/[「｢]/.test(rec.title) && !stems.some(s => title.includes(s.toLowerCase()))) return 0

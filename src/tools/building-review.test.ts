@@ -80,7 +80,7 @@ describe("review_building_code", () => {
     expect(good).toMatch(/법제처 법령해석례 — 검색어 '일조 높이 제한': 📄 본문 확인·요지 확보/)
     expect(good).toContain("적용합니다.")
     const far = await run(client({ fetchApi: expc("숲길 조성(「산림보호법」 제21조 관련)", "11-0999") }).api, { query: "정북일조" })
-    expect(far).toMatch(/법제처 법령해석례: ⚠️ 확인필요/)
+    expect(far).toMatch(/법제처 법령해석례: ○ 찾아봤으나/)
     expect(far).not.toContain("숲길 조성")
   })
   it("광주시라고만 하면 조례를 고르지 않고 되묻는다", async () => {
@@ -138,7 +138,7 @@ describe("review_building_code", () => {
     const text = await run(client({ searchOrdinance }).api, { query: "정북일조", region: "경기도 김포시" })
     expect(text).toContain("조례 70 원문")
     expect(text).not.toContain("조례 71 원문")
-    expect(text).toMatch(/시행 예정 개정: ⚠️/)
+    expect(text).toMatch(/시행 예정 개정: ℹ️/)
   })
   it("별표가 한 파일에 묶인 조례에서도 주차 기준을 꺼낸다", async () => {
     const { getAnnexes } = await import("./annex.js")

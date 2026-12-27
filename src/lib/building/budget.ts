@@ -8,15 +8,16 @@ import type { BuildingTopic } from "./types.js"
 const USABLE = 45
 const MIN_READS = 2
 const MAX_READS = 11
+const MAX_ANNEX_READS = 3
 
 /** 두 단계(시·군·구와 시·도) 지자체를 볼 때의 최대 호출 수. 해석례·판례 본문은 뺀다 */
 export function fixedCalls(topic: BuildingTopic, dated: boolean): number {
   const laws = new Set(topic.articles.map(([key]) => key)).size
   const annexLaws = new Set((topic.annexes ?? []).map(a => a.match(ANNEX_REF_RE)![1])).size
   const ordinances = (topic.ordinances ?? [{ kind: "건축" as const }])
-    .reduce((sum, ref) => sum + (ref.kind === "도시계획" ? 1 : 2) * (2 + (ref.annex ? 2 : 0)) + (KIND[ref.kind].dedicated ? 1 : 0), 0)
+    .reduce((sum, ref) => sum + (ref.kind === "도시계획" ? 1 : 2) * (2 + (ref.annex ? 1 : 0)) + (KIND[ref.kind].dedicated ? 1 : 0), 0)
   const searches = 3 + (topic.ministries ?? ["molit"]).length
-  return laws * (dated ? 3 : 2) + (topic.annexes ?? []).length * (dated ? 3 : 2) + annexLaws + ordinances + (topic.adminRules ?? []).length * 2 + Math.ceil(searches * 1.5)
+  return laws * (dated ? 3 : 2) + (topic.annexes ?? []).length * (dated ? 3 : 2) + annexLaws + ordinances + (topic.adminRules ?? []).reduce((sum, r) => sum + (r.file ? 3 : 2), 0) + Math.ceil(searches * 1.5)
 }
 
 /** 물음에 걸리는 고시를 더 여는 상한 */
@@ -31,5 +32,9 @@ export function rulePlan(topic: BuildingTopic, dated: boolean, matched: (max: nu
 
 export const ruleCalls = (plan: RulePlan): number => plan.extras * 2 + (plan.search ? 1 : 0)
 
+/** 조문이 가리킨 조례 별표 파일에 떼어 두는 몫. 해석례·판례를 여는 최소 몫을 먼저 남긴다 */
+export const annexBudget = (topic: BuildingTopic, dated: boolean, plan: RulePlan): number =>
+  Math.max(0, Math.min(MAX_ANNEX_READS, Math.floor((USABLE - fixedCalls(topic, dated) - ruleCalls(plan) - MIN_READS) / 3)))
+
 export const readBudget = (topic: BuildingTopic, dated: boolean, plan: RulePlan): number =>
-  Math.max(MIN_READS, Math.min(MAX_READS, USABLE - fixedCalls(topic, dated) - ruleCalls(plan)))
+  Math.max(MIN_READS, Math.min(MAX_READS, USABLE - fixedCalls(topic, dated) - ruleCalls(plan) - annexBudget(topic, dated, plan)))

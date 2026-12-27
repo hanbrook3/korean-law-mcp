@@ -65,12 +65,12 @@ describe("고시 갈래", () => {
   it("열지 않은 고시와 새로 찾은 고시를 알리고, 설계와 무관한 것은 뺀다", async () => {
     const legs = await run(ctxOf({ 주차: [row("기계식주차장치의 안전기준 및 검사기준 등에 관한 규정", "국토교통부"), row("새 주차 설계기준", "국토교통부"), row("국립국악원 주차장 관리규정", "국립국악원")] }), "parking", "부설주차장 대수")
     const others = legs.at(-1)!
-    expect(others.status).toBe("check")
+    expect(others.status).toBe("note")
     expect(others.text).toMatch(/열지 않은 것: 기계식주차장치/)
     expect(others.text).toContain("새 주차 설계기준")
     expect(others.text).not.toContain("국악원")
   })
-  it("목록도 검색 결과도 없으면 0건으로 적는다", async () => {
-    expect((await run(ctxOf({}), "temporary", "가설건축물 존치기간")).at(-1)!.status).toBe("empty")
+  it("목록도 검색 결과도 없으면 다른 고시 갈래를 두지 않는다", async () => {
+    expect(await run(ctxOf({}), "temporary", "가설건축물 존치기간")).toEqual([])
   })
 })

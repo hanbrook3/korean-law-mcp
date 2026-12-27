@@ -10,8 +10,7 @@ import { extractTag, parseSearchXML } from "../xml-parser.js"
 import { raceDeadline, type ChainDeadline } from "../../tools/chain-deadline.js"
 import { adminRuleLegs, pickCatalog } from "./admin-rules.js"
 import { lawAnnexLegs } from "./annexes.js"
-import { readBudget, rulePlan } from "./budget.js"
-import { focusTopic } from "./facets.js"
+import { annexBudget, readBudget, rulePlan } from "./budget.js"
 import { guideSources } from "./guides.js"
 import { markCut, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { ordinanceLegs } from "./ordinances.js"
@@ -19,6 +18,7 @@ import { decisionLegs } from "./references.js"
 import { caseLegs, dropRepeated } from "./case-leg.js"
 import { qnaLegs } from "./qna-leg.js"
 import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
+import { resolveTopic } from "./resolve.js"
 import { statuteLegs } from "./statutes.js"
 import type { ArticleRef, BuildingTopic, OrdinanceRef } from "./types.js"
 import { tidy, topicWords, useWords } from "./words.js"
@@ -48,11 +48,9 @@ const usesOf = (input: ReviewInput): string[] => {
 const rulesOf = (input: ReviewInput) =>
   rulePlan(input.topic, !!input.date, max => pickCatalog(input.topic, `${input.query ?? ""} ${input.keyword ?? ""}`, max).length)
 
-/** 늘 보는 조문에 물음의 말로 걸리는 조문을 더한다 */
-export const articlesOf = ({ topic, query = "", keyword = "" }: ReviewInput): readonly ArticleRef[] => {
-  const asked = nameKey(`${query} ${keyword}`)
-  return [...topic.articles, ...(topic.articlesWhen ?? []).filter(w => w.words.some(x => asked.includes(nameKey(x)))).flatMap(w => w.articles)]
-}
+/** 늘 보는 조문에 물음의 말로 걸리는 조문을 더하고 용도가 다른 기준을 뺀 목록 */
+export const articlesOf = ({ topic, query, keyword, date }: ReviewInput): readonly ArticleRef[] =>
+  resolveTopic(topic, query, keyword, !!date).topic.articles
 
 /** 물음이 쟁점의 말을 품었을 때만 쟁점의 말로 호를 고른다. 물음에 없는 말까지 넣으면 고르는 뜻이 없다 */
 const askedWords = ({ topic, query = "", keyword = "" }: ReviewInput) => {
@@ -90,13 +88,13 @@ function ordinanceSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPl
   if (plan.levels.length === 0) return check(`'${input.region}'에서 지자체 이름을 알아보지 못했다. 시·도와 시·군·구를 넣어 다시 조회한다`)
   const ambiguous = ambiguousRegion(plan.levels)
   if (ambiguous) return check(`'${input.region}'만으로는 어느 지자체인지 알 수 없다: ${ambiguous}. region 에 시·도까지 적어 다시 조회한다`)
-  return ordinanceLegs(ctx, plan, ordinancesOf(input.topic), words)
+  return ordinanceLegs(ctx, plan, ordinancesOf(input.topic), words, `${input.query ?? ""} ${input.keyword ?? ""}`)
 }
 
-function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan): Array<{ heading: string; sources: Source[] }> {
+function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan, notes: readonly Leg[]): Array<{ heading: string; sources: Source[] }> {
   const { topic, keyword } = input
   const words = topicWords(topic, keyword)
-  const statutes = [...statuteLegs(ctx, articlesOf(input), askedWords(input)), ...lawAnnexLegs(ctx, topic, words, usesOf(input))]
+  const statutes = [...statuteLegs(ctx, topic.articles, askedWords(input)), ...lawAnnexLegs(ctx, topic, words, usesOf(input))]
   const tier = (name: string) => statutes.filter(s => s.tier === name)
   return [
     { heading: "1. 지구단위계획", sources: [fixed(districtPlanLeg(input.region))] },
@@ -107,15 +105,21 @@ function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan
     { heading: "6. 법률", sources: tier("법률") },
     { heading: "7. 해석례·질의회신·판례", sources: [...decisionLegs(ctx, topic, keyword, input.query), ...qnaLegs(topic, input.query, keyword), ...caseLegs(topic, input.query, keyword)] },
     { heading: "8. 협회·기관 자료(법령 아님)", sources: guideSources(topic.id) },
+    { heading: "9. 조회 범위", sources: notes.map(fixed) },
   ].filter(s => s.sources.length > 0)
 }
 
 export async function collectReview(api: LawApiClient, asked: ReviewInput, deadline: ChainDeadline): Promise<ReviewSection[]> {
-  const input = { ...asked, topic: focusTopic(asked.topic, asked.query, asked.keyword) }
-  const ctx: ReviewContext = { api, apiKey: input.apiKey, date: input.date, reads: { left: readBudget(input.topic, !!input.date, rulesOf(input)) } }
+  const { topic, notes } = resolveTopic(asked.topic, asked.query, asked.keyword, !!asked.date)
+  const input = { ...asked, topic }
+  const rules = rulesOf(input)
+  const ctx: ReviewContext = {
+    api, apiKey: input.apiKey, date: input.date,
+    reads: { left: readBudget(topic, !!input.date, rules) }, annexReads: { left: annexBudget(topic, !!input.date, rules) },
+  }
   const typed = regionPlan(input.region ?? "", input.date)
   const found = await raceDeadline(deadline, withProvince(ctx, typed))
-  const sections = sectionSources(ctx, input, found.ok ? found.value : typed)
+  const sections = sectionSources(ctx, input, found.ok ? found.value : typed, notes)
   return Promise.all(sections.map(async s => ({
     heading: s.heading,
     legs: dropRepeated((await Promise.all(s.sources.map(async src => {

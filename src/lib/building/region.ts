@@ -80,3 +80,6 @@ export function orgMatches(org: string, level: RegionLevel): boolean {
   const have = parts.map(canon)
   return level.map(canon).every(w => have.includes(w)) && parts[parts.length - 1] === tail
 }
+
+/** 자치구. 건축 조례처럼 시에만 있고 구에는 따로 없는 조례가 많다 */
+export const isDistrict = (level: RegionLevel): boolean => level.length > 1 && level[level.length - 1].endsWith("구")
