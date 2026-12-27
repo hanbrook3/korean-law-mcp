@@ -10,6 +10,8 @@ import { qnaFocus } from "../building/qna-focus.js"
 import { searchBuildingQna } from "../../tools/building-qna.js"
 import { listCases, toCaseRecord } from "./case-harvest.js"
 import { collectNew } from "./collect-new.js"
+import { overturnedNotes } from "./overturned.js"
+import { renderCase } from "./render.js"
 import { readStatus, refreshIfDue } from "./refresh.js"
 import { dbPath, loadCases, newPath, parseNew, skipPath, toDoc } from "./store.js"
 import type { QnaRecord } from "./types.js"
@@ -40,6 +42,15 @@ describe("쟁점과 먼 회신 거르기", () => {
     expect(focus({ title: "주차장을 임대한 경우 약국개설 장소 제한", question: "부설주차장" })).toBe(0)
     expect(focus({ title: "인근설치 부설주차장의 자동차관련시설 여부" })).toBe(2)
     expect(focus({ title: "용도변경 때 추가 확보", question: "주차대수를 다시 셈하는지, 주차장을 더 두는지" })).toBe(1)
+  })
+})
+
+describe("뒤에 바뀐 판례", () => {
+  it("전원합의체가 바꾼 판결에 어느 판결이 바꿨는지 붙인다", () => {
+    const text = renderCase(ruling({ docNo: "94누9962", date: "1995-03-14", title: "담장설치신고서반려처분취소" }))
+    expect(text).toContain("대법원 2010. 11. 18. 선고 2008두167 전원합의체 판결이 94누9962 판결의 견해를")
+    expect(renderCase(ruling({ docNo: "2008두167", date: "2010-11-18" }))).not.toContain("뒤에 바뀐")
+    expect(overturnedNotes("[1] 건축법위반\n 사건번호: 90도1219")).toHaveLength(1)
   })
 })
 
@@ -81,6 +92,27 @@ describe("판례 모으기", () => {
       return p.extraParams.JO === "건축법" ? list([["2", "건축신고수리", "2020두2"]]) : list([])
     } } as unknown as LawApiClient
     expect(await collectNew(api, "case", { pauseMs: 0 })).toMatchObject({ listed: 1, added: 0, failures: [] })
+  })
+  it("본 글의 목록이 있으면 회신은 목록 전체와 견주고, 건축과 무관한 글은 적어 두어 다시 받지 않는다", async () => {
+    await writeFile(join(dir, "building-qna.jsonl.gz"), gzipSync(JSON.stringify(rec({ id: "expc-1", tier: "moleg" }))))
+    await writeFile(skipPath(dbPath("qna").path), "expc-2")
+    const queries = new Set<string>()
+    const opened: string[] = []
+    const text: Record<string, string> = { 3: "방화지구 안 창문의 설치기준", 4: "공무원 연금의 지급 정지" }
+    const api = { fetchApi: async (p: { endpoint: string; target: string; extraParams: Record<string, string> }) => {
+      if (p.endpoint === "lawSearch.do") {
+        queries.add(p.extraParams.query)
+        const ids = p.target === "expc" ? [1, 2, 3, 4] : []
+        return `<Expc><totalCnt>${ids.length}</totalCnt>${ids.map(i => `<expc id="1"><법령해석례일련번호>${i}</법령해석례일련번호></expc>`).join("")}</Expc>`
+      }
+      opened.push(p.extraParams.ID)
+      return JSON.stringify({ ExpcService: { 안건명: text[p.extraParams.ID], 질의요지: "가", 회답: "나" } })
+    } } as unknown as LawApiClient
+    expect(await collectNew(api, "qna", { pauseMs: 0 })).toMatchObject({ added: 1, failures: [] })
+    expect([...queries]).toEqual(["*"])
+    expect((await readFile(skipPath(dbPath("qna").path), "utf8")).split(/\s+/)).toEqual(["expc-2", "expc-4"])
+    expect(await collectNew(api, "qna", { pauseMs: 0 })).toMatchObject({ added: 0 })
+    expect(opened).toEqual(["3", "4"])
   })
   it("연달아 실패하면 멈추고, 끊긴 마지막 줄은 버린다", async () => {
     const api = { fetchApi: async () => { throw new Error("막힘") } } as unknown as LawApiClient

@@ -1,6 +1,6 @@
 /** 질문 문장 → 건축 쟁점 */
 import { nameKey } from "../law-search.js"
-import { TOPIC_EXTRAS } from "./topic-extras.js"
+import { TOPIC_ALIASES, TOPIC_EXTRAS } from "./topic-extras.js"
 import { ACCESSIBILITY_TOPICS } from "./topics-accessibility.js"
 import { BUILDING_TOPICS } from "./topics-building.js"
 import { IMPACT_TOPICS } from "./topics-impact.js"
@@ -17,7 +17,7 @@ export function matchTopics(query: string): BuildingTopic[] {
   const q = nameKey(query).toLowerCase()
   return ALL_TOPICS
     .map(topic => {
-      const hits = topic.words.filter(w => q.includes(w))
+      const hits = [...topic.words, ...(TOPIC_ALIASES[topic.id] ?? [])].filter(w => q.includes(w))
       // "주차장"에 "주차"까지 겹쳐 세지 않는다
       const longest = hits.filter(w => !hits.some(o => o !== w && o.includes(w)))
       return { topic, score: longest.reduce((sum, w) => sum + w.length, 0) }

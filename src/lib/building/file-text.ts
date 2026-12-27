@@ -7,6 +7,8 @@ import { readResponseArrayBuffer } from "../response-body.js"
 import { tablesToText } from "./annex-table.js"
 
 const HOST_RE = /^(?:www\.)?law\.go\.kr$/
+/** 건축구조기준 첨부는 8.4MB 로 일반 응답 한도(8MB)를 조금 넘는다 */
+const MAX_FILE_BYTES = 16 * 1024 * 1024
 const DAY_MS = 24 * 60 * 60 * 1000
 /** 고시 첨부는 글로 풀면 수십만 자가 되기도 해 적게 둔다 */
 const fileCache = new SimpleCache(20)
@@ -50,7 +52,7 @@ export async function lawFileText(link: string): Promise<FileText> {
   if (cached) return { text: cached }
   const response = await fetchWithRetry(url, { timeout: 30_000 })
   if (!response.ok) return { reason: `파일을 받지 못했다(HTTP ${response.status})` }
-  const received = await readResponseArrayBuffer(response)
+  const received = await readResponseArrayBuffer(response, MAX_FILE_BYTES)
   const zipped = new Uint8Array(received, 0, Math.min(2, received.byteLength))
   const buffer = zipped[0] === 0x50 && zipped[1] === 0x4b ? await unzip(received) : received
   if (!buffer) return { reason: "압축파일 안에 읽을 수 있는 문서가 없다" }

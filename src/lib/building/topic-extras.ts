@@ -96,3 +96,19 @@ export const TOPIC_EXTRAS: Readonly<Record<string, readonly TopicExtra[]>> = {
   accessible_parking: [{ words: ["여객", "교통수단"], articles: [["교통약자법", "제16조의3", "장애인전용주차구역의 설치 등"]] }],
   education_env: [{ words: ["허가"], articles: [["건축법", "제11조", "건축허가"]] }],
 }
+
+/**
+ * 물음에서 쟁점을 알아보는 데만 쓰는 말. 자료를 거르는 말(words)에 넣으면 무관한 회신이 걸려 따로 둔다.
+ * 2026-12-27 실무 질문 80개를 넣어 보니 이런 말로 물으면 쟁점을 알아보지 못했다
+ */
+export const TOPIC_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  area_calc: ["베란다", "실외기"],
+  setback: ["대지면적분할", "최소대지", "대지의분할"],
+  road: ["맹지"],
+  stairs_corridor: ["옥상광장", "헬리포트"],
+  ventilation: ["창문면적", "반자높이", "천장높이", "거실의채광"],
+  finishes: ["샌드위치패널", "복합자재"],
+  energy: ["태양광", "신재생"],
+  housing_standards: ["놀이터", "경로당"],
+  use_change: ["용도를"],
+}

@@ -135,13 +135,15 @@ export class RequestExecutionBudget {
     }
   }
 
-  ensureResponseBodySize(bytes: number): void {
-    if (bytes > this.limits.maxUpstreamBodyBytes) {
+  /** `max` 는 한도보다 큰 줄 아는 자료(고시 첨부파일)를 읽는 호출만 준다. 전체 합계 한도는 그대로 걸린다 */
+  ensureResponseBodySize(bytes: number, max = this.limits.maxUpstreamBodyBytes): void {
+    const limit = Math.max(max, this.limits.maxUpstreamBodyBytes)
+    if (bytes > limit) {
       // 실측 크기와 한도를 함께 적는다 — 운영자가 MCP_MAX_UPSTREAM_BODY_BYTES를
       // 얼마로 올려야 하는지 이 한 줄로 판단할 수 있어야 한다.
       throw new ExecutionLimitError(
         `Upstream response body is ${bytes} bytes, over the per-response limit of ` +
-        `${this.limits.maxUpstreamBodyBytes} bytes (MCP_MAX_UPSTREAM_BODY_BYTES).`,
+        `${limit} bytes (MCP_MAX_UPSTREAM_BODY_BYTES).`,
       )
     }
   }

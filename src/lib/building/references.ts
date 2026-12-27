@@ -8,6 +8,7 @@ import type { LooseToolResponse } from "../types.js"
 import { bodyOf, clip, guard, isNotFound, type ReviewContext, type Source } from "./leg.js"
 import { digest } from "./digest.js"
 import { searchQna } from "../qna/search.js"
+import { overturnedNotes } from "../qna/overturned.js"
 import { staleNotes } from "../qna/stale.js"
 import { loadCases, loadQna } from "../qna/store.js"
 import type { QnaRecord } from "../qna/types.js"
@@ -37,7 +38,7 @@ interface ListSpec {
   /** 법제처가 본문을 주지 못할 때 쓰는 모아 둔 원문 */
   stored?: (id: string) => Promise<string | undefined>
   /** 회신·선고 뒤에 바뀐 기준 */
-  stale?: (id: string) => Promise<string[]>
+  stale?: (id: string, item: string) => Promise<string[]>
   /** 검색 목록보다 앞세워 열 항목. 목록과 같은 꼴("[일련번호] 제목")이다 */
   leads?: () => Promise<string[]>
 }
@@ -54,7 +55,7 @@ async function readPicked(ctx: ReviewContext, spec: ListSpec, picked: readonly s
   for (const r of results) {
     const text = r.d.kind === "unread" ? await spec.stored?.(idOf(r.item)) : undefined
     if (text) r.d = { kind: "used", text }
-    else if (r.d.kind === "used") r.d = { kind: "used", text: [r.d.text, ...(await spec.stale?.(idOf(r.item)) ?? []).map(n => `  ⚠️ ${n}`)].join("\n") }
+    else if (r.d.kind === "used") r.d = { kind: "used", text: [r.d.text, ...(await spec.stale?.(idOf(r.item), r.item) ?? []).map(n => `  ⚠️ ${n}`)].join("\n") }
   }
   const titleOf = (item: string) => item.split("\n")[0]
   const unrelated = results.filter(r => r.d.kind === "unrelated").map(r => titleOf(r.item))
@@ -147,9 +148,10 @@ async function screenLive(kind: LiveKind, topic: BuildingTopic, words: readonly 
 const storedRecord = async (kind: LiveKind, id: string): Promise<QnaRecord | undefined> =>
   (await storeOf(kind))?.docs.find(d => d.rec.id === `${kind}-${id}`)?.rec
 
-async function staleText(kind: LiveKind, id: string): Promise<string[]> {
+async function staleText(kind: LiveKind, id: string, item: string): Promise<string[]> {
   const rec = await storedRecord(kind, id)
-  return rec ? staleNotes(rec).filter(n => n !== "회신일 확인필요") : []
+  if (!rec) return kind === "prec" ? overturnedNotes(item) : []
+  return staleNotes(rec).filter(n => n !== "회신일 확인필요")
 }
 
 async function storedText(kind: LiveKind, id: string): Promise<string | undefined> {
@@ -174,7 +176,7 @@ export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?:
   const queries = [...lead, ...topic.search]
   const caseQueries = [...lead, ...(topic.caseSearch ?? topic.search)]
   const words = topic.core && !keyword ? topic.core : topicWords(topic, keyword)
-  const from = (kind: LiveKind) => ({ screen: () => screenLive(kind, topic, words, query, keyword), stored: (id: string) => storedText(kind, id), stale: (id: string) => staleText(kind, id) })
+  const from = (kind: LiveKind) => ({ screen: () => screenLive(kind, topic, words, query, keyword), stored: (id: string) => storedText(kind, id), stale: (id: string, item: string) => staleText(kind, id, item) })
   const { api, apiKey } = ctx
   const base = { display: FETCH, page: 1, apiKey }
   const leg = (spec: ListSpec) => {

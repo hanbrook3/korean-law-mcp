@@ -14,7 +14,21 @@ export const HARVEST_QUERIES = [
   "건축법", "주택법", "주택건설기준", "공동주택관리법", "국토의 계획 및 이용", "주차장법", "소방시설", "화재예방", "다중이용업소", "초고층",
   "편의증진", "교통약자", "장애물 없는", "녹색건축", "에너지절약", "도시 및 주거환경정비법", "빈집 및 소규모주택", "공공주택 특별법", "건축물관리법", "건축사법",
   "건설기술 진흥법", "건축물의 분양", "도시개발법", "교육환경", "도시교통정비", "지하안전", "환경영향평가", "도시공원", "개발제한구역", "승강기", "하수도법", "경관법",
+  "피난ㆍ방화구조", "환경친화적 자동차", "자연재해대책법", "장애인복지법", "국가유산영향진단", "매장유산", "지구단위계획", "건폐율", "용적률", "바닥면적", "방화지구", "화재안전기술기준", "감지기",
 ] as const
+
+/** 법제처 목록에서 전체를 뜻하는 검색어. 빈 검색어는 0건을 준다 */
+export const WHOLE_LIST = "*"
+
+const flat = (s: string): string => s.replace(/[\s·ㆍ・]/g, "")
+const WORDS = HARVEST_QUERIES.map(flat)
+
+/** 목록 전체에서 새로 올라온 글을 받을 때 쓰는 거름. 소방청 글은 모두 소방시설 이야기라 그대로 둔다 */
+export function isBuildingRecord(rec: QnaRecord): boolean {
+  if (rec.id.startsWith("nfaCgmExpc-")) return true
+  const text = flat([rec.title, rec.question, rec.answer, rec.reason, rec.laws].join(" "))
+  return WORDS.some(w => text.includes(w))
+}
 
 /** 소관 법령이 건축 설계에 걸리는 부처. 세금 해석을 주로 내는 부처는 뺀다 */
 export const HARVEST_MINISTRIES = ["molit", "mohw", "nfa", "me", "motie", "khs", "moe", "mcst"] as const
