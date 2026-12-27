@@ -1,4 +1,5 @@
 /** 회신 뒤 법령이 바뀌었을 수 있음을 알린다. 옛 회신은 조 번호부터 지금과 다를 수 있다 */
+import { lawChangeNotes } from "./law-changes.js"
 import { overturnedNotes } from "./overturned.js"
 import type { QnaRecord } from "./types.js"
 
@@ -17,7 +18,7 @@ export const dateKey = (r: QnaRecord): string => r.date || (/^\d{4}/.test(r.publ
 export function staleNotes(r: QnaRecord): string[] {
   const at = dateKey(r)
   const text = `${r.title} ${r.question} ${r.answer} ${r.laws ?? ""}`
-  const notes = [...(r.tier === "court" ? overturnedNotes(r.docNo) : []), ...CHANGES.filter(c => (!at || at < c.date) && c.re.test(text)).map(c => c.note)]
+  const notes = [...(r.tier === "court" ? overturnedNotes(r.docNo) : []), ...CHANGES.filter(c => (!at || at < c.date) && c.re.test(text)).map(c => c.note), ...lawChangeNotes(text, at)]
   return r.date ? notes : ["회신일 확인필요", ...notes]
 }
 

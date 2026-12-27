@@ -3,6 +3,7 @@ import { loadAdminRuleDoc, type AdminRuleDoc } from "../admin-rule-doc.js"
 import { parseAdminRuleRows, type AdminRuleVersion } from "../admin-rule-history.js"
 import { nameKey } from "../law-search.js"
 import { queryWordsOf } from "../qna/search.js"
+import { loadRuleText } from "../qna/store.js"
 import { dropRules } from "./annex-table.js"
 import { lawFileText, pickAttachment } from "./file-text.js"
 import { clip, guard, type Leg, type ReviewContext, type Source } from "./leg.js"
@@ -35,7 +36,9 @@ const sameRule = (rowName: string, name: string): boolean => {
 }
 
 /** 본문은 "첨부파일 참조"뿐이고 기준은 파일에 있는 고시가 있다. 파일을 글로 풀어 본문처럼 고른다 */
-async function fromAttachment(doc: AdminRuleDoc): Promise<{ doc: AdminRuleDoc } | { reason: string }> {
+async function fromAttachment(doc: AdminRuleDoc, serial: string): Promise<{ doc: AdminRuleDoc } | { reason: string }> {
+  const kept = await loadRuleText(serial)
+  if (kept) return { doc: { ...doc, articlesText: kept, hasContent: true, parsed: undefined } }
   const pick = pickAttachment(doc.attachments)
   if (!pick) return { reason: "기준 본문으로 보이는 첨부파일이 없다" }
   const r = await lawFileText(pick.link)
@@ -50,7 +53,7 @@ function ruleLeg(ctx: ReviewContext, ref: AdminRuleRef, terms: RuleTerms): Sourc
       const row = rows.find(r => nameKey(r.name) === nameKey(ref.name)) ?? rows.find(r => sameRule(r.name, ref.name))
       if (!row) return { title: ref.name, status: "check", text: "현행 고시에서 같은 이름을 찾지 못했다. 이름이 바뀌었거나 폐지됐는지 확인한다" }
       const received = await loadAdminRuleDoc(ctx.api, row.serial, ctx.apiKey)
-      const file = isNoticeOnly(received) ? await fromAttachment(received) : undefined
+      const file = isNoticeOnly(received) ? await fromAttachment(received, row.serial) : undefined
       if (file && "reason" in file) {
         const files = received.attachments.map(a => `${a.name} ${a.link}`).join(", ")
         return { title: row.name, status: "check", text: `기준이 첨부파일로만 있는데 글을 싣지 못했다(${file.reason})${files ? `: ${files}` : ""}. 원본 파일을 연다(일련번호 ${row.serial})` }

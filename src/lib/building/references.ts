@@ -8,9 +8,10 @@ import type { LooseToolResponse } from "../types.js"
 import { bodyOf, clip, guard, isNotFound, type ReviewContext, type Source } from "./leg.js"
 import { digest } from "./digest.js"
 import { searchQna } from "../qna/search.js"
+import { lawChangeNotes } from "../qna/law-changes.js"
 import { overturnedNotes } from "../qna/overturned.js"
 import { staleNotes } from "../qna/stale.js"
-import { loadCases, loadQna } from "../qna/store.js"
+import { loadCases, loadQna, loadSkip } from "../qna/store.js"
 import type { QnaRecord } from "../qna/types.js"
 import { renderCase, renderQna } from "../qna/render.js"
 import { citesArticle, qnaFocus } from "./qna-focus.js"
@@ -129,16 +130,17 @@ const storeOf = (kind: LiveKind) => (kind === "prec" ? loadCases() : loadQna()).
 
 /**
  * 모아 둔 것은 다룬 쟁점을 이미 알고 있다. 그 쟁점이 아닌 것은 열지 않는다.
- * 모아 두지 않은 새 해석례·회신은 제목에 쟁점의 말이 있어야 연다. 판례는 사건명이 내용을 알려 주지 않아 그대로 연다
+ * 건축과 무관하다고 가려 둔 것도 열지 않는다. 모아 두지 않은 새 해석례·회신은 제목에 쟁점의 말이 있어야 연다. 판례는 사건명이 내용을 알려 주지 않아 그대로 연다
  */
 async function screenLive(kind: LiveKind, topic: BuildingTopic, words: readonly string[], query?: string, keyword?: string): Promise<(item: string) => boolean> {
-  const store = await storeOf(kind)
+  const [store, skip] = await Promise.all([storeOf(kind), loadSkip(kind === "prec" ? "case" : "qna")])
   const known = new Map(store?.docs.map(d => [d.rec.id, d]))
   const focus = qnaFocus(topic, query, keyword)
   const cites = citesArticle(topic)
   return item => {
     const doc = known.get(`${kind}-${idOf(item)}`)
     if (doc) return focus(doc) > 0
+    if (skip.has(`${kind}-${idOf(item)}`)) return false
     if (kind === "prec" || !store) return true
     const title = item.split("\n")[0]
     return mentions(title, words) > 0 || cites(title) || (topic.cases ?? []).some(no => item.includes(no))
@@ -148,9 +150,15 @@ async function screenLive(kind: LiveKind, topic: BuildingTopic, words: readonly 
 const storedRecord = async (kind: LiveKind, id: string): Promise<QnaRecord | undefined> =>
   (await storeOf(kind))?.docs.find(d => d.rec.id === `${kind}-${id}`)?.rec
 
+/** 목록에 적힌 회신일·선고일. 첫 날짜가 그것이다 */
+const itemDate = (item: string): string => {
+  const m = item.match(/(?:회신|해석|선고)일자?:\s*(\d{4})\D?(\d{2})\D?(\d{2})/)
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : ""
+}
+
 async function staleText(kind: LiveKind, id: string, item: string): Promise<string[]> {
   const rec = await storedRecord(kind, id)
-  if (!rec) return kind === "prec" ? overturnedNotes(item) : []
+  if (!rec) return [...(kind === "prec" ? overturnedNotes(item) : []), ...lawChangeNotes(item, itemDate(item))]
   return staleNotes(rec).filter(n => n !== "회신일 확인필요")
 }
 

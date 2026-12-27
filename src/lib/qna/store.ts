@@ -5,7 +5,7 @@
  */
 import { readFile, stat } from "node:fs/promises"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { gunzipSync } from "node:zlib"
 import { nameKey } from "../law-search.js"
 import { TIER_LABEL, type QnaRecord } from "./types.js"
@@ -39,6 +39,17 @@ export const dbPath = (kind: DbKind): { path: string; explicit: boolean } => {
 }
 /** 받아 보고 싣지 않기로 한 자료의 id 를 한 줄에 하나씩 적은 파일. 정기 갱신이 같은 것을 다시 받지 않게 한다 */
 export const skipPath = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/, "") + ".skip.txt"
+/** 싣지 않기로 한 id. 법제처에서 바로 찾은 자료도 여기 있으면 무관한 것으로 본다 */
+export async function loadSkip(kind: DbKind): Promise<Set<string>> {
+  const text = await readFile(skipPath(dbPath(kind).path), "utf8").catch(() => "")
+  return new Set(text.split("\n").map(l => l.trim()).filter(Boolean))
+}
+/**
+ * 첨부파일이 너무 커서 물을 때마다 받을 수 없는 고시의 글. 건축구조기준은 42MB 압축파일이라 주요 기준만 글로 풀어 자료 폴더에 둔다.
+ * 파일 이름에 고시 일련번호가 들어 있어, 고시가 개정되면 옛 글을 현행으로 싣지 않는다
+ */
+export const loadRuleText = (serial: string): Promise<string> =>
+  readFile(join(dirname(dbPath("qna").path), `building-rule-${serial.replace(/\D/g, "")}.txt`), "utf8").catch(() => "")
 export const newPath = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/, "") + ".new.jsonl"
 
 export function parseQna(raw: Buffer, label = "질의회신"): QnaRecord[] {

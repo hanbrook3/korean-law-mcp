@@ -85,7 +85,7 @@ export const PROCEDURE_TOPICS: readonly BuildingTopic[] = [
     adminRules: [{ name: "건축구조기준", keyword: "중요도", file: true }],
     search: ["구조 안전의 확인", "대수선"],
     needs: ["층수·연면적·높이·경간", "중요도", "변경되는 구조 부재"],
-    cautions: ["세부 설계기준(KDS)은 국가건설기준센터 자료로 따로 확인한다"],
+    cautions: ["재료별 설계기준(콘크리트·강·목·조적)은 싣지 않는다. 필요하면 국가건설기준센터의 KDS 원문을 연다"],
   },
   {
     id: "crime_prevention", label: "범죄예방",
