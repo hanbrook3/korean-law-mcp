@@ -105,7 +105,7 @@ function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan
     { heading: "4. 고시(행정규칙)", sources: adminRuleLegs(ctx, topic, rulesOf(input), input.query, keyword) },
     { heading: "5. 시행령", sources: tier("시행령") },
     { heading: "6. 법률", sources: tier("법률") },
-    { heading: "7. 해석례·질의회신·판례", sources: [...decisionLegs(ctx, topic, keyword), ...qnaLegs(topic, input.query, keyword), ...caseLegs(topic, input.query, keyword)] },
+    { heading: "7. 해석례·질의회신·판례", sources: [...decisionLegs(ctx, topic, keyword, input.query), ...qnaLegs(topic, input.query, keyword), ...caseLegs(topic, input.query, keyword)] },
     { heading: "8. 협회·기관 자료(법령 아님)", sources: guideSources(topic.id) },
   ].filter(s => s.sources.length > 0)
 }

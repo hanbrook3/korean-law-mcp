@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { LawApiClient } from "../api-client.js"
 import type { ReviewContext } from "./leg.js"
 import { ALL_TOPICS } from "./match.js"
@@ -41,5 +44,18 @@ describe("해석례·판례를 여는 몫 나누기", () => {
     const ctx = ctxOf(5, "")
     await Promise.all(decisionLegs(ctx, { ...topic, search: ["없는말"], words: ["없는말"], core: ["없는말"] }).map(s => s.work()))
     expect(ctx.reads.left).toBe(5)
+  })
+})
+
+describe("모아 둔 해석례로 앞세우기", () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it("물음의 낱말이 가장 많이 맞는 해석례를 법제처 목록보다 먼저 연다", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "qna-")), "qna.jsonl")
+    const rec = (id: string, title: string) => JSON.stringify({ id, source: "", tier: "moleg", agency: "법제처", docNo: "17-0041", date: "2017-03-31", title, question: title, answer: "답" })
+    writeFileSync(path, `${rec("expc-77", "근린생활시설 장애인 편의시설 출입구 기준")}\n${rec("expc-78", "농지전용 신고")}\n`)
+    vi.stubEnv("BUILDING_QNA_DB", path)
+    opened = new Set()
+    await decisionLegs(ctxOf(1, ""), topic, undefined, "근린생활시설 출입구 편의시설")[0].work()
+    expect([...opened]).toEqual(["expc 77"])
   })
 })

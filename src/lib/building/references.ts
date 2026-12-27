@@ -7,7 +7,8 @@ import { ministryLabel } from "../cgm-expc-ministries.js"
 import type { LooseToolResponse } from "../types.js"
 import { bodyOf, clip, guard, isNotFound, type ReviewContext, type Source } from "./leg.js"
 import { digest } from "./digest.js"
-import { loadCases } from "../qna/store.js"
+import { searchQna } from "../qna/search.js"
+import { loadCases, loadQna } from "../qna/store.js"
 import { qnaFocus } from "./qna-focus.js"
 import { pickRelevant, splitItems, type ListKind } from "./relevance.js"
 import type { BuildingTopic } from "./types.js"
@@ -30,7 +31,11 @@ interface ListSpec {
   read: (id: string) => Promise<LooseToolResponse>
   /** 열어 보기 전에 걸러 낼 항목. 조회 몫을 무관한 것에 쓰지 않는다 */
   screen?: () => Promise<(id: string) => boolean>
+  /** 검색 목록보다 앞세워 열 항목. 목록과 같은 꼴("[일련번호] 제목")이다 */
+  leads?: () => Promise<string[]>
 }
+
+const idOf = (item: string): string => item.match(/^\[(\d+)\]/)![1]
 
 /** 고른 것의 본문을 열어 쟁점을 다룬 것만 요지로 싣는다. 열지 못한 것은 제목만 적고 그렇다고 밝힌다 */
 async function readPicked(ctx: ReviewContext, spec: ListSpec, picked: readonly string[], words: readonly string[]): Promise<{ used: string[]; notes: string[]; tried: readonly string[] }> {
@@ -38,7 +43,7 @@ async function readPicked(ctx: ReviewContext, spec: ListSpec, picked: readonly s
   const own = Math.min(take.length, spec.kept ?? 0)
   spec.kept = (spec.kept ?? 0) - own
   ctx.reads.left -= take.length - own
-  const results = await Promise.all(take.map(async item => ({ item, d: digest(item, await spec.read(item.match(/^\[(\d+)\]/)![1]), spec.kind, words) })))
+  const results = await Promise.all(take.map(async item => ({ item, d: digest(item, await spec.read(idOf(item)), spec.kind, words) })))
   const titleOf = (item: string) => item.split("\n")[0]
   const unrelated = results.filter(r => r.d.kind === "unrelated").map(r => titleOf(r.item))
   const unread = results.filter(r => r.d.kind === "unread").map(r => titleOf(r.item))
@@ -71,16 +76,17 @@ function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | und
       const opened = new Set<string>()
       let failure: string | undefined
       const allowed = await spec.screen?.()
+      const leads = await spec.leads?.() ?? []
+      const leadIds = new Set(leads.map(idOf))
       for (const query of queries) {
         const r = await spec.search(query)
         const text = bodyOf(r)
-        if (r.isError) {
-          if (!isNotFound(text)) failure = text
-          continue
-        }
-        const { total, items } = splitItems(text)
+        if (r.isError && !isNotFound(text)) failure = text
+        const waiting = leads.filter(item => !opened.has(item))
+        if (r.isError && waiting.length === 0) continue
+        const { total, items } = r.isError ? { total: 0, items: [] } : splitItems(text)
         seen.push(`'${query}' ${total}건`)
-        const picked = pickRelevant(items, topic, kind, keyword).filter(item => !opened.has(item) && (allowed?.(item.match(/^\[(\d+)\]/)![1]) ?? true))
+        const picked = [...waiting, ...pickRelevant(items, topic, kind, keyword).filter(item => !opened.has(item) && !leadIds.has(idOf(item)) && (allowed?.(idOf(item)) ?? true))]
         if (picked.length === 0) continue
         const result = await readPicked(ctx, spec, picked, words)
         result.tried.forEach(item => opened.add(item))
@@ -91,7 +97,7 @@ function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | und
           const left = picked.slice(result.tried.length)
           return { title: `${title}(한도로 열지 못함)`, status: "check", text: [`검색어 '${query}'에서 제목이 쟁점과 맞는 ${left.length}건은 조회 한도로 본문을 열지 못했다. 다룬 것이 없다는 뜻이 아니다. 번호로 본문을 따로 연다: ${left.slice(0, UNREAD_MAX).map(item => item.split("\n")[0]).join(" / ")}`, ...notes].join("\n") }
         }
-        const head = `검색 ${total}건 가운데 제목이 쟁점과 맞는 ${picked.length}건을 골라 앞에서부터 본문을 열었다${more > 0 ? `. 열지 않은 것이 ${more}건 더 있다` : ""}`
+        const head = `검색 ${total}건 가운데 제목이 쟁점과 맞는 것${waiting.length > 0 ? `과 모아 둔 자료에서 물음에 가장 가까운 ${waiting.length}건을 합쳐` : ""} ${picked.length}건을 골라 앞에서부터 본문을 열었다${more > 0 ? `. 열지 않은 것이 ${more}건 더 있다` : ""}`
         return { title: `${title} — 검색어 '${query}'`, status: "read", text: [head, ...result.used, ...notes].join("\n\n") }
       }
       if (failure) return { title, status: "failed", text: clip(failure, 400, "다시 조회") }
@@ -114,7 +120,20 @@ async function screenCases(topic: BuildingTopic, keyword?: string): Promise<(id:
   }
 }
 
-export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?: string): Source[] {
+/**
+ * 법제처 검색은 물음 전체를 견주지 못해 제목에 쟁점의 말이 든 순서로만 온다.
+ * 모아 둔 해석례에서 물음의 낱말이 가장 많이 맞는 것을 먼저 열고, 본문은 법제처에서 새로 받는다
+ */
+async function leadInterpretations(topic: BuildingTopic, query: string | undefined, keyword: string | undefined, limit: number): Promise<string[]> {
+  const text = `${query ?? ""} ${keyword ?? ""}`.trim()
+  const store = text ? await loadQna().catch(() => null) : null
+  if (!store) return []
+  return searchQna(store.docs, { text, focus: qnaFocus(topic, query, keyword), tiers: ["moleg"], limit })
+    .hits.filter(h => /^expc-\d+$/.test(h.doc.rec.id))
+    .map(({ doc: { rec } }) => `[${rec.id.replace("expc-", "")}] ${rec.title}\n  해석례번호: ${rec.docNo || "확인필요"}\n  회신일자: ${rec.date ? rec.date.replace(/-/g, ".") : "확인필요"}`)
+}
+
+export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?: string, query?: string): Source[] {
   const lead = keyword ? [keyword] : []
   const queries = [...lead, ...topic.search]
   const caseQueries = [...lead, ...(topic.caseSearch ?? topic.search)]
@@ -130,6 +149,7 @@ export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?:
       title: "법제처 법령해석례", kind: "interpretation", queries, reads: 3, kept: keep(),
       search: query => searchInterpretations(api, { ...base, query }),
       read: id => getInterpretationText(api, { id, apiKey }),
+      leads: () => leadInterpretations(topic, query, keyword, 3),
     }),
     ...(topic.ministries ?? ["molit"]).map(ministry => leg({
       title: `${ministryLabel(`${ministry}CgmExpc`)} 질의회신(1차 해석)`, kind: "ministry", queries, reads: 2,
