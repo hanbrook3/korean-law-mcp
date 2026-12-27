@@ -84,9 +84,9 @@ export async function loadDb(kind: DbKind): Promise<QnaStore | null> {
   const hit = cached.get(kind)
   if (hit?.stamp === stamp) return hit.store
   const read = async (): Promise<QnaStore> => {
-    // 같은 id 는 다룬 쟁점이 적힌 원본을 쓴다
+    // 같은 id 는 다룬 쟁점이 적힌 원본을 쓰고, 무관하다고 가려 둔 id 는 새로 받은 것이어도 싣지 않는다
     const old = base ? parseQna(await readFile(path), label) : []
-    const have = new Set(old.map(r => r.id))
+    const have = new Set([...old.map(r => r.id), ...(await loadSkip(kind))])
     const records = [...old, ...(added ? parseNew(await readFile(extra), label).filter(r => !have.has(r.id)) : [])]
     const updated = new Date(Math.max(base?.mtimeMs ?? 0, added?.mtimeMs ?? 0) + 9 * 3_600_000).toISOString().slice(0, 10)
     return { path, updated, docs: [...new Map(records.map(r => [r.id, r])).values()].map(toDoc) }
