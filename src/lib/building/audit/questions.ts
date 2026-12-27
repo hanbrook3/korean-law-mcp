@@ -65,6 +65,8 @@ export const AUDIT_QUESTIONS: readonly AuditQuestion[] = [
   q("structure", G, "슬래브와 기둥 철근 피복두께 기준", ["KDS 14 20 50", "20 mm", "40 mm"]),
   q("structure", G, "무량판 구조 설계 특별 고려사항", ["KDS 41 20 00", "무량판"]),
   q("structure", S, "주차장과 발코니 활하중 기준", ["KDS 41 12 00", "발코니"]),
+  q("structure", G, "강구조 고장력볼트 구멍 간격과 연단거리", ["KDS 14 31 25", "2\\.5배", "제2024-223호"]),
+  q("structure", G, "철골 필릿용접 최소치수", ["KDS 14 31 25", "최소치수"]),
   q("crime_prevention", G, "아파트 범죄예방 건축기준 적용 대상", ["범죄예방", "아파트"]),
   q("accessibility", G, "공동주택 장애인 편의시설 설치 대상과 주출입구 접근로", ["접근로", "1\\.2미터"]),
   q("accessibility", S, "제1종 근린생활시설 장애인 편의시설 의무 대상 면적", ["제1종 근린생활시설", "50제곱미터"]),

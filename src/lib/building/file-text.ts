@@ -7,7 +7,7 @@ import { readResponseArrayBuffer } from "../response-body.js"
 import { tablesToText } from "./annex-table.js"
 
 const HOST_RE = /^(?:www\.)?law\.go\.kr$/
-/** 고시 첨부는 일반 응답 한도(8MB)를 넘기도 한다. 이보다 큰 것은 store.ts 의 loadRuleText 가 자료 폴더에서 읽는다 */
+/** 고시 첨부는 일반 응답 한도(8MB)를 넘기도 한다. 이보다 큰 건설기준은 kds/store.ts 가 자료 폴더에서 읽는다 */
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 const DAY_MS = 24 * 60 * 60 * 1000
 /** 고시 첨부는 글로 풀면 수십만 자가 되기도 해 적게 둔다 */

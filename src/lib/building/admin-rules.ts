@@ -1,19 +1,19 @@
 /** 고시(행정규칙): 정해 둔 것을 열고, 물음에 걸리는 것을 더 열고, 나머지와 새로 찾은 것은 이름을 알린다 */
 import { loadAdminRuleDoc, type AdminRuleDoc } from "../admin-rule-doc.js"
 import { parseAdminRuleRows, type AdminRuleVersion } from "../admin-rule-history.js"
+import { familyOf } from "../kds/store.js"
 import { nameKey } from "../law-search.js"
 import { queryWordsOf } from "../qna/search.js"
-import { loadRuleText } from "../qna/store.js"
 import { dropRules } from "./annex-table.js"
 import { lawFileText, pickAttachment } from "./file-text.js"
 import { clip, guard, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { RULE_CATALOG, type CatalogRule } from "./rule-catalog.js"
 import { annexExcerpt } from "./rule-annex.js"
-import { isNoticeOnly, ruleExcerpt, type RuleTerms } from "./rule-excerpt.js"
+import { isNoticeOnly, omittedNote, ruleExcerpt, type RuleTerms } from "./rule-excerpt.js"
+import { kdsLeg } from "./rule-kds.js"
 import type { AdminRuleRef, BuildingTopic } from "./types.js"
 
 const RULE_MAX = 5_000
-const OMITTED_MAX = 12
 const RULE_ANNEX_MAX = 6_000
 const FOUND_ANNEX_MAX = 4_000
 const FOUND_MAX = 15
@@ -36,9 +36,7 @@ const sameRule = (rowName: string, name: string): boolean => {
 }
 
 /** 본문은 "첨부파일 참조"뿐이고 기준은 파일에 있는 고시가 있다. 파일을 글로 풀어 본문처럼 고른다 */
-async function fromAttachment(doc: AdminRuleDoc, serial: string): Promise<{ doc: AdminRuleDoc } | { reason: string }> {
-  const kept = await loadRuleText(serial)
-  if (kept) return { doc: { ...doc, articlesText: kept, hasContent: true, parsed: undefined } }
+async function fromAttachment(doc: AdminRuleDoc): Promise<{ doc: AdminRuleDoc } | { reason: string }> {
   const pick = pickAttachment(doc.attachments)
   if (!pick) return { reason: "기준 본문으로 보이는 첨부파일이 없다" }
   const r = await lawFileText(pick.link)
@@ -46,14 +44,18 @@ async function fromAttachment(doc: AdminRuleDoc, serial: string): Promise<{ doc:
 }
 
 function ruleLeg(ctx: ReviewContext, ref: AdminRuleRef, terms: RuleTerms): Source {
+  const family = familyOf(ref.name)
   return {
     title: ref.name,
     work: () => guard(ref.name, async () => {
+      const kds = family && await kdsLeg(ctx, family, ref.name, terms, RULE_MAX)
+      if (kds) return kds
+      if (family?.outside) return { title: ref.name, status: "check", text: `기준의 글이 이 서버에 없다. ${family.outside}. 국가건설기준센터(kcsc.re.kr)의 원문을 연다` }
       const rows = parseAdminRuleRows(await ctx.api.searchAdminRule({ query: ref.name, display: 20, apiKey: ctx.apiKey }))
       const row = rows.find(r => nameKey(r.name) === nameKey(ref.name)) ?? rows.find(r => sameRule(r.name, ref.name))
       if (!row) return { title: ref.name, status: "check", text: "현행 고시에서 같은 이름을 찾지 못했다. 이름이 바뀌었거나 폐지됐는지 확인한다" }
       const received = await loadAdminRuleDoc(ctx.api, row.serial, ctx.apiKey)
-      const file = isNoticeOnly(received) ? await fromAttachment(received, row.serial) : undefined
+      const file = isNoticeOnly(received) ? await fromAttachment(received) : undefined
       if (file && "reason" in file) {
         const files = received.attachments.map(a => `${a.name} ${a.link}`).join(", ")
         return { title: row.name, status: "check", text: `기준이 첨부파일로만 있는데 글을 싣지 못했다(${file.reason})${files ? `: ${files}` : ""}. 원본 파일을 연다(일련번호 ${row.serial})` }
@@ -63,9 +65,7 @@ function ruleLeg(ctx: ReviewContext, ref: AdminRuleRef, terms: RuleTerms): Sourc
       const picked = ruleExcerpt(doc, terms, RULE_MAX)
       // 첨부파일을 푼 글은 get_admin_rule 로 열리지 않는다
       const how = file ? `조항 이름을 물음에 넣어 다시 묻거나 고시 첨부파일 원문을 본다(일련번호 ${row.serial})` : `get_admin_rule 에 id ${row.serial}`
-      const cut = picked?.omitted.length
-        ? `\n✂️ 물음에 맞는 조항부터 골라 실었다. 싣지 않은 조항 ${picked.omitted.length}곳: ${picked.omitted.slice(0, OMITTED_MAX).join(" / ")}${picked.omitted.length > OMITTED_MAX ? " 등" : ""}. 나머지를 보려면: ${how}`
-        : ""
+      const cut = picked ? omittedNote(picked.omitted, how) : ""
       const body: Leg = picked
         ? { title: `${row.name} — ${picked.matched.slice(0, 5).map(w => `'${w}'`).join(", ") || "관련 조항"}`, status: ctx.date ? "check" : "ok", text: note + dropRules(picked.text) + cut }
         : { title: row.name, status: "check", text: `고시를 열었으나 물음의 말이 든 조항이 없다. 전문에서 확인한다: ${how}` }

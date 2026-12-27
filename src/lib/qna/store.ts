@@ -44,12 +44,6 @@ export async function loadSkip(kind: DbKind): Promise<Set<string>> {
   const text = await readFile(skipPath(dbPath(kind).path), "utf8").catch(() => "")
   return new Set(text.split("\n").map(l => l.trim()).filter(Boolean))
 }
-/**
- * 첨부파일이 너무 커서 물을 때마다 받을 수 없는 고시의 글. 건축구조기준은 42MB 압축파일이라 주요 기준만 글로 풀어 자료 폴더에 둔다.
- * 파일 이름에 고시 일련번호가 들어 있어, 고시가 개정되면 옛 글을 현행으로 싣지 않는다
- */
-export const loadRuleText = (serial: string): Promise<string> =>
-  readFile(join(dirname(dbPath("qna").path), `building-rule-${serial.replace(/\D/g, "")}.txt`), "utf8").catch(() => "")
 export const newPath = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/, "") + ".new.jsonl"
 
 export function parseQna(raw: Buffer, label = "질의회신"): QnaRecord[] {
