@@ -6,7 +6,7 @@ import { fixedCalls, readBudget, ruleCalls, rulePlan } from "./budget.js"
 import { ANNEX_REF_RE } from "./annexes.js"
 import { tablesToText } from "./annex-table.js"
 import { kindMatches } from "./ordinance-kinds.js"
-import { splitBundle } from "./ordinance-annex.js"
+import { bundleTitles, splitBundle } from "./ordinance-annex.js"
 import { citedAnnexes, pickArticles } from "./ordinances.js"
 import { focusExcerpt, tidy, useWords } from "./words.js"
 import { nameKey } from "../law-search.js"
@@ -256,6 +256,11 @@ describe("조례 별표 찾기", () => {
     expect(parts.map(p => p.no)).toEqual(["1", "2"])
     expect(parts[1].text).toContain("부설주차장설치의")
     expect(parts[0].text).not.toContain("부설주차장설치의")
+  })
+
+  it("이 쟁점의 기준표가 없을 때 요금표 내용 대신 별표 이름을 알린다", () => {
+    const parts = splitBundle("〔별표 1〕<개정 2020.7.17., 2023. 12. 22.>\n\n# 공영주차장 주차요금표\n\n*(제5조제1항 관련)*\n구분 | 노상주차장\n〔별표 2〕 급지구분표\n1급지 | 종로")
+    expect(bundleTitles(parts)).toEqual(["별표 1 공영주차장 주차요금표", "별표 2 급지구분표"])
   })
 })
 

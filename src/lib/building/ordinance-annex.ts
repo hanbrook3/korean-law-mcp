@@ -54,6 +54,15 @@ export function splitBundle(text: string): Array<{ no: string; text: string }> {
   })
 }
 
+/** 별표마다 번호와 제목 한 줄. 표와 개정 표기는 제목이 아니다 */
+export function bundleTitles(parts: readonly { no: string; text: string }[]): string[] {
+  return parts.map(p => {
+    const lines = p.text.split("\n").map(l => l.replace(/^[ \t#>*-]*[[〔【<〈(]\s*별\s*표[^\]〕】>〉)]*[\]〕】>〉)]/, "").replace(/[<〈][^>〉]*[>〉]/g, "").replace(/[#*]/g, "").trim())
+    const name = lines.find(l => /[가-힣]{2}/.test(l) && !l.includes("|") && !/^[(（]/.test(l))
+    return `별표 ${p.no}${name ? ` ${name.slice(0, 50)}` : ""}`
+  })
+}
+
 const zoneKey = (s: string): string => nameKey(s).replace(/제(?=[123]종)/g, "")
 const zoneOf = (title: string): string | undefined => nameKey(title).match(ZONE_RE)?.[1]
 
@@ -113,6 +122,8 @@ async function bundleLegs(ctx: ReviewContext, row: OrdinanceRow, u: AnnexUnit, a
   const wanted = parts.filter(p => isMain(p) || ask.cited.includes(p.no)).sort((a, b) => Number(isMain(b)) - Number(isMain(a))).slice(0, MAX_OPEN)
   const how = `get_annexes(lawName="${row.name}")`
   if (wanted.length > 0) return wanted.map((p, i) => ({ title: `${row.name} 별표 ${p.no}`, status: "ok" as const, text: clip(p.text, i === 0 ? MAIN_MAX : EXTRA_MAX, how) }))
+  // 다른 쟁점의 표(주차요금표 등)를 기준처럼 싣지 않고 이름만 알린다
+  if (parts.length > 0) return [{ title, status: "check", text: `이 조례의 별표에서 이 쟁점의 기준표를 찾지 못했다. 파일에 든 별표: ${bundleTitles(parts).join(", ")}. 자치구 조례에 기준표가 없으면 시 조례의 별표를 본다. 이 가운데 필요한 것이 있으면 ${how}` }]
   return [{ title, status: "check", text: `별표 파일에서 해당 기준을 가려내지 못했다. 앞부분만 싣는다\n${clip(r.text, 1_500, how)}` }]
 }
 
