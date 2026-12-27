@@ -8,6 +8,7 @@ import { ALL_TOPICS } from "../building/match.js"
 import { cleanKds, coverage } from "./clean.js"
 import type { KcscEntry } from "./kcsc.js"
 import { refreshKds, type KdsSource } from "./refresh.js"
+import { kdsLeg } from "../building/rule-kds.js"
 import { familyOf, KDS_FAMILIES, kdsNote, loadKds, readIndex } from "./store.js"
 
 const RAW = `KDS 14 31 25\n강구조 연결 설계기준\n\n목차\n1. 일반사항 1\n1.1 목적 1\n\n## 1. 일반사항\n\n**1.1 목적**\n\n(1) 이 기준은 연결부를 정한다.\n\n4. 설계\n\n4.1.1 고장력볼트\n\n(4) 중심간 거리는 공칭직경의 2.5배를 최소거리로 한다.\n\n| 구분 | 값 |\n2.5 배 | 값\n\n2024년 집필위원 명단\n홍길동`
@@ -58,6 +59,20 @@ describe("건설기준 자료 폴더", () => {
     expect(leg.text).toContain("제2024-223호")
     expect(leg.text.indexOf("2.5배")).toBeGreaterThan(0)
     expect(searchAdminRule).not.toHaveBeenCalled()
+  })
+
+  it("묻지 않은 말로 걸린 조항이나 다른 재료의 기준보다 물은 조항을 먼저 싣는다", async () => {
+    const weld = Array.from({ length: 12 }, (_, i) => `4.1.2.${i + 1} 필릿용접 ${i + 1} [${steel.code}]\n필릿용접과 볼트, 가새골조의 용접 기준이다. ${"용접 ".repeat(60)}`).join("\n\n")
+    await writeFile(join(dir, "kds-14-31.txt"), part(steel.code, steel.name, `${weld}\n\n4.1.1.10 이음부 설계세칙 [${steel.code}]\n고장력볼트의 구멍중심 간의 거리는 공칭직경의 2.5배 이상으로 한다.`))
+    await index()
+    const leg = (await kdsLeg({} as never, family, "강구조", { asked: ["고장력볼트", "구멍", "간격", "연단거리"], usual: ["강구조", "용접", "필릿용접", "가새골조"] }, 1500))!
+    expect(leg.text).toContain("2.5배")
+    const wood = "KDS 41 50 30", rc = "KDS 41 30 10"
+    await writeFile(join(dir, "kds-41.txt"), `${part(wood, "목구조 접합부의 설계", `4.5.5.2 연단거리 [${wood}]\n볼트 구멍의 연단거리와 간격은 목재에 따른다. ${"목재 ".repeat(250)}`)}\n\n${part(rc, "건축물 강구조 설계기준", `3.1.2 접합재료 [${rc}]\n고장력볼트 구멍은 이 기준에 따른다. ${"강재 ".repeat(250)}`)}`)
+    await writeFile(join(dir, "kds-index.json"), JSON.stringify({ checkedAt: new Date().toISOString(), codes: { [wood]: { name: "목구조 접합부의 설계", ymd: "2022-10-11", id: 1 }, [rc]: { name: "건축물 강구조 설계기준", ymd: "2022-10-11", id: 2 } }, pending: {} }))
+    const both = (await kdsLeg({} as never, familyOf("건축구조기준")!, "구조기준", { asked: ["고장력볼트", "구멍", "간격", "연단거리"], usual: ["중요도"] }, 1000))!
+    expect(both.text).toContain("고장력볼트 구멍은 이 기준에 따른다")
+    expect(both.text).not.toContain("목재에 따른다")
   })
 
   it("받지 못한 개정판과 오래된 대조를 알린다", async () => {

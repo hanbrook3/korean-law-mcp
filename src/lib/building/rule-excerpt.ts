@@ -46,6 +46,19 @@ function splitCodes(body: string): { title: string; text: string }[] {
 const splitTagged = (body: string): Section[] =>
   body.split(/\n(?=\d+(?:\.\d+)*\.? .*\[KDS \d\d \d\d \d\d\]$)/m).map(t => ({ num: t.match(/^\d+(?:\.\d+)*/)?.[0], text: t.trim() })).filter(s => s.text)
 
+/** [기준 이름, 물음의 말]. 강구조를 물었는데 목구조의 볼트 조항이 자리를 차지하지 않게 다른 재료의 기준을 뒤로 미룬다 */
+const MATERIALS: readonly (readonly [RegExp, RegExp])[] = [
+  [/강구조|강합성|강-콘크리트|합성구조/, /강구조|철골|고장력볼트|용접|강재|합성보|데크/],
+  [/콘크리트/, /콘크리트|철근|피복|무량판|슬래브|옹벽/],
+  [/목구조/, /목구조|목재|목조|한옥/],
+  [/조적/, /조적|벽돌|블록/],
+]
+/** 재료를 밝히지 않은 물음과 재료가 없는 기준(하중·내진·기초)은 그대로 둔다 */
+function otherMaterial(code: string, asks: string): boolean {
+  const asked = MATERIALS.filter(([, query]) => query.test(asks))
+  return asked.length > 0 && MATERIALS.some(([name]) => name.test(code)) && !asked.some(([name]) => name.test(code))
+}
+
 type Section = ReturnType<typeof splitSections>[number]
 
 function sectionParts(sections: readonly Section[], code = ""): Part[] {
@@ -88,7 +101,8 @@ export function pickParts(parts: readonly Part[], terms: RuleTerms, max: number,
   const rare = new Map(words.map(w => [w, Math.log(1 + parts.length / (1 + parts.filter(p => p.own.includes(w)).length))]))
   const asks = keyOf(terms.asked.join(" "))
   const scored = parts.map((part, i) => {
-    const score = (part.code?.special.length && !part.code.special.some(w => asks.includes(w)) ? 0.3 : 1) * words.reduce((sum, w) => sum + weight.get(w)! * rare.get(w)! * fit(part, w), 0)
+    const apart = part.code && ((part.code.special.length > 0 && !part.code.special.some(w => asks.includes(w))) || otherMaterial(part.code.name, asks))
+    const score = (apart ? 0.3 : 1) * words.reduce((sum, w) => sum + weight.get(w)! * rare.get(w)! * fit(part, w), 0)
     return { part, i, score: part.general ? score * 0.2 : score }
   }).filter(s => s.score > 0)
   if (scored.length === 0) return null
