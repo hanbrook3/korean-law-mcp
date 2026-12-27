@@ -61,9 +61,10 @@ function ruleLeg(ctx: ReviewContext, ref: AdminRuleRef, terms: RuleTerms): Sourc
       const doc = file ? file.doc : received
       const note = ctx.date ? "⚠️ 현행 고시다. 기준일에 시행 중이던 고시는 따로 확인한다\n" : ""
       const picked = ruleExcerpt(doc, terms, RULE_MAX)
-      const how = `get_admin_rule 에 id ${row.serial}`
+      // 첨부파일을 푼 글은 get_admin_rule 로 열리지 않는다
+      const how = file ? `조항 이름을 물음에 넣어 다시 묻거나 고시 첨부파일 원문을 본다(일련번호 ${row.serial})` : `get_admin_rule 에 id ${row.serial}`
       const cut = picked?.omitted.length
-        ? `\n✂️ 물음에 맞는 조항부터 골라 실었다. 싣지 않은 조항 ${picked.omitted.length}곳: ${picked.omitted.slice(0, OMITTED_MAX).join(" / ")}${picked.omitted.length > OMITTED_MAX ? " 등" : ""}. 전문을 연다: ${how}`
+        ? `\n✂️ 물음에 맞는 조항부터 골라 실었다. 싣지 않은 조항 ${picked.omitted.length}곳: ${picked.omitted.slice(0, OMITTED_MAX).join(" / ")}${picked.omitted.length > OMITTED_MAX ? " 등" : ""}. 나머지를 보려면: ${how}`
         : ""
       const body: Leg = picked
         ? { title: `${row.name} — ${picked.matched.slice(0, 5).map(w => `'${w}'`).join(", ") || "관련 조항"}`, status: ctx.date ? "check" : "ok", text: note + dropRules(picked.text) + cut }

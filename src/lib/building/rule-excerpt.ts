@@ -11,7 +11,7 @@ import { excerpt } from "./words.js"
 export interface Part { label: string; text: string; own: string; above: string; general: boolean; code?: CodeRank }
 
 /** 여러 기준이 한 고시에 든 것(건축구조기준)에서만 쓴다. steps 는 윗 조항의 제목, special 은 물음에 그 말이 없으면 뒤로 미룰 특수한 구조 */
-interface CodeRank { steps: string; special: string[] }
+interface CodeRank { name: string; steps: string; special: string[] }
 
 const PART_MAX = 1_800
 const GENERAL = /목적|적용\s*범위|정의|기준의\s*(?:효력|시행|특례)|경과\s*조치|재검토|다른\s*법령과의\s*관계|시행일/
@@ -54,7 +54,7 @@ function sectionParts(sections: readonly Section[], code = ""): Part[] {
     const parents = steps.slice(1).map((_, i) => byNum.get(steps.slice(0, i + 1).join(".")) ?? "").map(headOf)
     // 화재안전기술기준의 1장은 총칙이고 기준은 2장부터다
     const general = [...parents, headOf(s.text)].some(h => GENERAL.test(h) || /^1\.?\s*일반\s*사항/.test(h))
-    return { label: headOf(s.text), text: s.text, own: keyOf(s.text), above: keyOf([code, ...parents].join(" ")), general, ...(code ? { code: { steps: keyOf(parents.join(" ")), special } } : {}) }
+    return { label: headOf(s.text), text: s.text, own: keyOf(s.text), above: keyOf([code, ...parents].join(" ")), general, ...(code ? { code: { name: code, steps: keyOf(parents.join(" ")), special } } : {}) }
   })
 }
 
@@ -99,11 +99,14 @@ export function pickParts(parts: readonly Part[], terms: RuleTerms, max: number,
     shown.set(i, text === part.text.trim() ? text : `${text}\n✂️ 이 조항은 물음의 말이 든 줄만 추렸다`)
     left -= text.length
   }
+  // 기준이 여럿이면 실은 조항과 같은 기준의 조항 이름부터 알린다
+  const codes = new Set([...shown.keys()].map(i => parts[i].code?.name))
+  const omitted = parts.filter((p, i) => !shown.has(i) && !p.general)
   return {
     shown: new Map([...shown].map(([i, t]) => [parts[i], t])),
     text: [...shown].sort((a, b) => a[0] - b[0]).map(([, t]) => t).join("\n\n"),
     matched: words.filter(w => [...shown.keys()].some(i => parts[i].own.includes(w))),
-    omitted: parts.filter((p, i) => !shown.has(i) && !p.general).map(p => p.label),
+    omitted: [...omitted.filter(p => codes.has(p.code?.name)), ...omitted.filter(p => !codes.has(p.code?.name))].map(p => p.label),
   }
 }
 
