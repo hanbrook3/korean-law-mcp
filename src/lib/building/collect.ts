@@ -4,12 +4,14 @@
  */
 import type { LawApiClient } from "../api-client.js"
 import { nameKey } from "../law-search.js"
+import { queryWordsOf } from "../qna/search.js"
 import { getRequestSignal } from "../session-state.js"
 import { extractTag, parseSearchXML } from "../xml-parser.js"
 import { raceDeadline, type ChainDeadline } from "../../tools/chain-deadline.js"
 import { adminRuleLegs, pickCatalog } from "./admin-rules.js"
 import { lawAnnexLegs } from "./annexes.js"
 import { readBudget, rulePlan } from "./budget.js"
+import { focusTopic } from "./facets.js"
 import { guideSources } from "./guides.js"
 import { markCut, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { ordinanceLegs } from "./ordinances.js"
@@ -52,6 +54,12 @@ export const articlesOf = ({ topic, query = "", keyword = "" }: ReviewInput): re
   return [...topic.articles, ...(topic.articlesWhen ?? []).filter(w => w.words.some(x => asked.includes(nameKey(x)))).flatMap(w => w.articles)]
 }
 
+/** 물음이 쟁점의 말을 품었을 때만 쟁점의 말로 호를 고른다. 물음에 없는 말까지 넣으면 고르는 뜻이 없다 */
+const askedWords = ({ topic, query = "", keyword = "" }: ReviewInput) => {
+  const asked = nameKey(`${query} ${keyword}`)
+  return { core: topic.words.filter(w => asked.includes(nameKey(w))), query: queryWordsOf(`${query} ${keyword}`) }
+}
+
 const fixed = (leg: Leg): Source => ({ title: leg.title, work: async () => [leg] })
 
 function districtPlanLeg(region?: string): Leg {
@@ -88,7 +96,7 @@ function ordinanceSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPl
 function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan): Array<{ heading: string; sources: Source[] }> {
   const { topic, keyword } = input
   const words = topicWords(topic, keyword)
-  const statutes = [...statuteLegs(ctx, articlesOf(input)), ...lawAnnexLegs(ctx, topic, words, usesOf(input))]
+  const statutes = [...statuteLegs(ctx, articlesOf(input), askedWords(input)), ...lawAnnexLegs(ctx, topic, words, usesOf(input))]
   const tier = (name: string) => statutes.filter(s => s.tier === name)
   return [
     { heading: "1. 지구단위계획", sources: [fixed(districtPlanLeg(input.region))] },
@@ -102,7 +110,8 @@ function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan
   ].filter(s => s.sources.length > 0)
 }
 
-export async function collectReview(api: LawApiClient, input: ReviewInput, deadline: ChainDeadline): Promise<ReviewSection[]> {
+export async function collectReview(api: LawApiClient, asked: ReviewInput, deadline: ChainDeadline): Promise<ReviewSection[]> {
+  const input = { ...asked, topic: focusTopic(asked.topic, asked.query, asked.keyword) }
   const ctx: ReviewContext = { api, apiKey: input.apiKey, date: input.date, reads: { left: readBudget(input.topic, !!input.date, rulesOf(input)) } }
   const typed = regionPlan(input.region ?? "", input.date)
   const found = await raceDeadline(deadline, withProvince(ctx, typed))

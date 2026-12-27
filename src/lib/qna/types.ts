@@ -26,6 +26,8 @@ export interface QnaRecord {
   refs?: string
   /** 책의 쪽 */
   page?: number
+  /** 판례가 실제로 다룬 쟁점 id. 미리 가려 둔 것에만 있고, 빈 목록은 다룬 쟁점이 없다는 뜻이다 */
+  topics?: string[]
   /** 옮기면서 생긴 흠 */
   note?: string
 }

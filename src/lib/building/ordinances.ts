@@ -7,7 +7,7 @@ import { extractTag, parseSearchXML, toArray } from "../xml-parser.js"
 import { tablesToText } from "./annex-table.js"
 import { bodyOf, clip, guard, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { todayKst } from "../law-lineage.js"
-import { CORE_ARTICLE_RE, KIND, kindMatches, SIDE_ARTICLE_RE } from "./ordinance-kinds.js"
+import { CORE_ARTICLE_RE, KIND, kindMatches, OFFICE_ARTICLE_RE, SIDE_ARTICLE_RE } from "./ordinance-kinds.js"
 import { orgMatches, type RegionLevel, type RegionPlan } from "./region.js"
 import type { OrdinanceKind, OrdinanceRef } from "./types.js"
 import { excerpt, mentions } from "./words.js"
@@ -98,6 +98,8 @@ export function pickArticles(all: readonly Article[], ref: OrdinanceRef, words: 
   const scored = live
     .map((a, i) => ({ a, i, score: mentions(a.title, scan) * TITLE_WEIGHT + mentions(a.text, scan) }))
     .filter(x => x.score > 0 && !/^(?:목적|정의|.*책무)$/.test(nameKey(x.a.title)))
+    // 쟁점의 말이 제목에 없는 행정 절차 조문은 규모를 적느라 그 말을 스쳤을 뿐이다
+    .filter(x => mentions(x.a.title, scan) > 0 || !OFFICE_ARTICLE_RE.test(nameKey(x.a.title)))
     .sort((x, y) => y.score - x.score || x.i - y.i)
   return { how: "body", articles: scored.map(x => x.a) }
 }

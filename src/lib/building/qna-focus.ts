@@ -2,6 +2,7 @@
  * 모아 둔 회신이 쟁점을 정말 다룬 것인지 가린다.
  * 본문에 "주차장"이 한 번 스친 소방 회신이 부설주차장 쟁점에 실리던 일(2026-12-26)을 막으려고, 소관 분야와 말이 나온 자리를 함께 본다
  */
+import { escapeRegex } from "../escape-regex.js"
 import { nameKey } from "../law-search.js"
 import type { QnaDoc } from "../qna/store.js"
 import { FAR_CASE_RE, lawStems, MONEY_CASE_RE } from "./relevance.js"
@@ -24,7 +25,13 @@ function fieldOf(id: string): Ministry | "mcst" | undefined {
 }
 
 /** 사건명은 "손해배상(기)"처럼 내용을 알려 주지 않아 판시사항을 제목처럼 본다. 판시사항이 없는 판결은 여러 번 다룬 것만 싣는다 */
-function caseFocus({ title, question, answer }: QnaDoc, must: readonly string[]): number {
+function caseFocus({ rec, title, question, answer }: QnaDoc, topic: BuildingTopic, must: readonly string[], keyword?: string): number {
+  // 다룬 쟁점을 미리 가려 둔 판례는 그 쟁점에만 싣는다. "연면적"이 한 번 나온 이행강제금 사건이 면적 산정에 실리던 일을 막는다
+  if (!keyword && rec.topics && !rec.topics.includes(topic.id)) return 0
+  if (!keyword && topic.caseNear) {
+    const near = new RegExp(`(?:${must.map(escapeRegex).join("|")}).{0,15}(?:${topic.caseNear})`)
+    return near.test(title) || near.test(question) ? 2 : near.test(answer) ? 1 : 0
+  }
   if (must.some(w => title.includes(w) || question.includes(w))) return 2
   return countOf(answer, must) >= (question ? 2 : 3) ? 1 : 0
 }
@@ -41,7 +48,7 @@ export function qnaFocus(topic: BuildingTopic, query = "", keyword?: string): (d
     if (field && !fields.has(field)) return 0
     if (FAR_TITLE_RE.test(title) || MONEY_CASE_RE.test(rec.title) || FAR_CASE_RE.test(rec.title)) return 0
     if (context.length > 0 && !context.some(w => title.includes(w) || question.includes(w) || doc.answer.includes(w))) return 0
-    if (rec.tier === "court") return caseFocus(doc, must)
+    if (rec.tier === "court") return caseFocus(doc, topic, must, keyword)
     if (must.some(w => title.includes(w))) return 2
     // 해석례 제목의 「」에 이 쟁점의 법령이 없으면 다른 법령을 물은 것이다
     if (/[「｢]/.test(rec.title) && !stems.some(s => title.includes(s.toLowerCase()))) return 0

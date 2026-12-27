@@ -7,6 +7,8 @@ import { ministryLabel } from "../cgm-expc-ministries.js"
 import type { LooseToolResponse } from "../types.js"
 import { bodyOf, clip, guard, isNotFound, type ReviewContext, type Source } from "./leg.js"
 import { digest } from "./digest.js"
+import { loadCases } from "../qna/store.js"
+import { qnaFocus } from "./qna-focus.js"
 import { pickRelevant, splitItems, type ListKind } from "./relevance.js"
 import type { BuildingTopic } from "./types.js"
 import { topicWords } from "./words.js"
@@ -26,6 +28,8 @@ interface ListSpec {
   kept?: number
   search: (query: string) => Promise<LooseToolResponse>
   read: (id: string) => Promise<LooseToolResponse>
+  /** 열어 보기 전에 걸러 낼 항목. 조회 몫을 무관한 것에 쓰지 않는다 */
+  screen?: () => Promise<(id: string) => boolean>
 }
 
 /** 고른 것의 본문을 열어 쟁점을 다룬 것만 요지로 싣는다. 열지 못한 것은 제목만 적고 그렇다고 밝힌다 */
@@ -66,6 +70,7 @@ function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | und
       const notes: string[] = []
       const opened = new Set<string>()
       let failure: string | undefined
+      const allowed = await spec.screen?.()
       for (const query of queries) {
         const r = await spec.search(query)
         const text = bodyOf(r)
@@ -75,7 +80,7 @@ function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | und
         }
         const { total, items } = splitItems(text)
         seen.push(`'${query}' ${total}건`)
-        const picked = pickRelevant(items, topic, kind, keyword).filter(item => !opened.has(item))
+        const picked = pickRelevant(items, topic, kind, keyword).filter(item => !opened.has(item) && (allowed?.(item.match(/^\[(\d+)\]/)![1]) ?? true))
         if (picked.length === 0) continue
         const result = await readPicked(ctx, spec, picked, words)
         result.tried.forEach(item => opened.add(item))
@@ -95,6 +100,17 @@ function listLeg(ctx: ReviewContext, topic: BuildingTopic, keyword: string | und
       }
       return { title, status: "empty", text: `검색어: ${queries.join(", ")}. 이 검색어로 0건이라는 뜻이고 사례가 없다는 뜻이 아니다` }
     }),
+  }
+}
+
+/** 모아 둔 판례는 다룬 쟁점을 이미 알고 있다. 그 쟁점이 아닌 것은 열지 않는다. 모아 두지 않은 판례는 그대로 연다 */
+async function screenCases(topic: BuildingTopic, keyword?: string): Promise<(id: string) => boolean> {
+  const store = await loadCases().catch(() => null)
+  const known = new Map(store?.docs.map(d => [d.rec.id, d]))
+  const focus = qnaFocus(topic, undefined, keyword)
+  return id => {
+    const doc = known.get(`prec-${id}`)
+    return !doc || focus(doc) > 0
   }
 }
 
@@ -124,6 +140,7 @@ export function decisionLegs(ctx: ReviewContext, topic: BuildingTopic, keyword?:
       title: "법원 판례", kind: "case", queries: caseQueries, reads: 4, kept: keep(),
       search: query => searchPrecedents(api, { ...base, query, search: 2 }),
       read: id => getPrecedentText(api, { id, apiKey }),
+      screen: () => screenCases(topic, keyword),
     }),
     leg({
       title: "행정심판 재결례", kind: "case", queries: caseQueries, reads: 2,

@@ -86,6 +86,16 @@ export interface AdminRuleRef {
 
 export type Ministry = "molit" | "nfa" | "mohw" | "me" | "motie" | "mois" | "moe" | "khs"
 
+/** 쟁점 안의 갈래. 물음에 ask 의 말이 있으면 그 갈래의 말로 찾고 거른다 */
+export interface TopicFacet {
+  ask: readonly string[]
+  /** 해석례·질의회신·판례가 다뤄야 하는 말이자, 긴 조문에서 먼저 실을 호를 고르는 말 */
+  core: readonly string[]
+  search: readonly [string, ...string[]]
+  /** 이 갈래에서만 더 여는 법령 별표 */
+  annexes?: readonly string[]
+}
+
 export interface BuildingTopic {
   id: string
   label: string
@@ -103,6 +113,9 @@ export interface BuildingTopic {
   adminRules?: readonly AdminRuleRef[]
   /** 이 쟁점을 검토할 때 함께 봐야 하는 쟁점 id */
   related?: readonly string[]
+  /** 판례는 쟁점의 말 바로 뒤에 이 말이 있어야 싣는다. "층수가 많은 건물"처럼 스친 말을 거른다 */
+  caseNear?: string
+  facets?: readonly TopicFacet[]
   /** 해석례·질의회신·판례 검색어. 앞엣것이 0건이면 다음 말로 한 번 더 찾는다 */
   search: readonly [string, ...string[]]
   /** 판례·행정심판은 사건명으로 고르므로 검색어가 다를 때만 따로 적는다 */
