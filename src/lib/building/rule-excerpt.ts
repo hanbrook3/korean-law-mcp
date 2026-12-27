@@ -8,7 +8,10 @@ import { splitSections } from "../admin-rule-keyword.js"
 import { nameKey } from "../law-search.js"
 import { excerpt } from "./words.js"
 
-export interface Part { label: string; text: string; own: string; above: string; general: boolean }
+export interface Part { label: string; text: string; own: string; above: string; general: boolean; code?: CodeRank }
+
+/** 여러 기준이 한 고시에 든 것(건축구조기준)에서만 쓴다. steps 는 윗 조항의 제목, special 은 물음에 그 말이 없으면 뒤로 미룰 특수한 구조 */
+interface CodeRank { steps: string; special: string[] }
 
 const PART_MAX = 1_800
 const GENERAL = /목적|적용\s*범위|정의|기준의\s*(?:효력|시행|특례)|경과\s*조치|재검토|다른\s*법령과의\s*관계|시행일/
@@ -25,14 +28,33 @@ function partsOf(doc: AdminRuleDoc): Part[] {
       return { label: headOf(a.label || text), text, own: keyOf(text), above: "", general: GENERAL.test(headOf(text)) }
     })
   }
-  const sections = splitSections(doc.articlesText)
+  const codes = splitCodes(doc.articlesText)
+  return codes.length > 0 ? codes.flatMap(c => sectionParts(splitTagged(c.text), c.title)) : sectionParts(splitSections(doc.articlesText))
+}
+
+/** 건축구조기준은 고시 하나에 "KDS 41 20 00 …" 기준이 43개 들었다. 조항 번호가 기준마다 1부터 다시 시작하므로 따로 나눈다 */
+const SPECIAL = ["소규모", "전통", "냉간성형", "스테인리스", "유리구조", "유리섬유", "알루미늄", "막구조", "케이블", "부유식", "문화재", "고온고압", "합성목구조"]
+const CODE_LINE = /^# (KDS \d\d \d\d \d\d .+)$/m
+function splitCodes(body: string): { title: string; text: string }[] {
+  const [, ...rest] = `\n${body}`.split(new RegExp(CODE_LINE, "m"))
+  return rest.flatMap((title, i) => i % 2 === 0 ? [{ title: title.trim(), text: rest[i + 1].trim() }] : [])
+}
+
+/** 조항 제목 줄에는 "[KDS 41 20 00]"이 붙어 있다. 번호로 시작하는 표의 줄을 조항으로 읽지 않으려고 이 표시로만 나눈다 */
+const splitTagged = (body: string): Section[] =>
+  body.split(/\n(?=\d+(?:\.\d+)*\.? .*\[KDS \d\d \d\d \d\d\]$)/m).map(t => ({ num: t.match(/^\d+(?:\.\d+)*/)?.[0], text: t.trim() })).filter(s => s.text)
+
+type Section = ReturnType<typeof splitSections>[number]
+
+function sectionParts(sections: readonly Section[], code = ""): Part[] {
+  const special = SPECIAL.filter(w => code.includes(w))
   const byNum = new Map(sections.flatMap(s => s.num ? [[s.num, s.text] as const] : []))
   return sections.map(s => {
     const steps = s.num?.split(".") ?? []
     const parents = steps.slice(1).map((_, i) => byNum.get(steps.slice(0, i + 1).join(".")) ?? "").map(headOf)
     // 화재안전기술기준의 1장은 총칙이고 기준은 2장부터다
     const general = [...parents, headOf(s.text)].some(h => GENERAL.test(h) || /^1\.?\s*일반\s*사항/.test(h))
-    return { label: headOf(s.text), text: s.text, own: keyOf(s.text), above: keyOf(parents.join(" ")), general }
+    return { label: headOf(s.text), text: s.text, own: keyOf(s.text), above: keyOf([code, ...parents].join(" ")), general, ...(code ? { code: { steps: keyOf(parents.join(" ")), special } } : {}) }
   })
 }
 
@@ -48,14 +70,23 @@ export interface RuleExcerpt { text: string; matched: string[]; omitted: string[
 /** 맞는 조항이 하나도 없으면 null. */
 export const ruleExcerpt = (doc: AdminRuleDoc, terms: RuleTerms, max: number): RuleExcerpt | null => pickParts(partsOf(doc), terms, max)
 
+/** 낱말이 제목에 있으면 2, 본문에만 있으면 1. "4.3 최소 피복 두께" 아래의 4.3.1 처럼 윗 조항 제목이 그 말이면 본문에 스친 조항보다 앞에 둔다 */
+function fit(part: Part, word: string): number {
+  const own = part.own.includes(word)
+  if (own && keyOf(titleOf(part.label)).includes(word)) return 2
+  if (part.code?.steps.includes(word)) return own ? 1.9 : 1.5
+  return own ? 1 : part.above.includes(word) ? 0.6 : 0
+}
+
 /** floor 를 주면 가장 잘 맞는 조항의 그 비율에 못 미치는 것은 자리가 남아도 싣지 않는다 */
 export function pickParts(parts: readonly Part[], terms: RuleTerms, max: number, floor = 0): RuleExcerpt | null {
   const weight = new Map([...terms.usual.map(w => [keyOf(w), 1] as const), ...terms.asked.map(w => [keyOf(w), 2] as const)].filter(([w]) => w))
   const words = [...weight.keys()]
   // 모든 조항에 나오는 말은 가르는 힘이 없다
   const rare = new Map(words.map(w => [w, Math.log(1 + parts.length / (1 + parts.filter(p => p.own.includes(w)).length))]))
+  const asks = keyOf(terms.asked.join(" "))
   const scored = parts.map((part, i) => {
-    const score = words.reduce((sum, w) => sum + weight.get(w)! * rare.get(w)! * (part.own.includes(w) ? (keyOf(titleOf(part.label)).includes(w) ? 2 : 1) : part.above.includes(w) ? 0.6 : 0), 0)
+    const score = (part.code?.special.length && !part.code.special.some(w => asks.includes(w)) ? 0.3 : 1) * words.reduce((sum, w) => sum + weight.get(w)! * rare.get(w)! * fit(part, w), 0)
     return { part, i, score: part.general ? score * 0.2 : score }
   }).filter(s => s.score > 0)
   if (scored.length === 0) return null

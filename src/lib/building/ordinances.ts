@@ -44,9 +44,19 @@ async function searchRows(ctx: ReviewContext, level: RegionLevel, kind: Ordinanc
   }
 }
 
-/** 조문이 따르라고 한 이 조례의 별표 번호. "영 별표 1"처럼 다른 법령의 별표는 뺀다 */
-export const citedAnnexes = (articles: readonly Article[]): string[] =>
-  [...new Set(articles.flatMap(a => [...a.text.matchAll(/(?<![영칙법령」]\s?)별표\s*(?:제\s*)?(\d+)(?:\s*의\s*(\d+))?/g)].map(m => m[2] ? `${m[1]}의${m[2]}` : m[1])))]
+/** 별표 앞에 다른 법령이나 고시의 이름이 바로 온다: "영 별표 1", "「…기준」(이하 …) 별표 5" */
+const OTHER_LAW = /(?:[」영칙법령]|」\s*\([^)]{0,60}\))(?:의)?\s*$/
+/** "영 제3조의5 및 별표 1"은 영의 별표 1 이다. 조례 자신의 별표가 아니다(서울시 건축 조례 제3조의2) */
+const OTHER_ARTICLE = /(?:^|[\s(,」ㆍ·]|같은\s?)(?:영|규칙|법|시행령|시행규칙|[가-힣]{2,}법)\s*제\d+조(?:의\d+)?(?:제\d+[항호](?:의\d+)?)*(?:[가-힣]목)?\s*(?:및|또는|과|와|,|ㆍ|·)\s*$/
+
+/** 조문이 따르라고 한 이 조례의 별표 번호. 다른 법령과 고시의 별표는 뺀다. 고시는 줄인 이름(이하 "대가기준"이라 한다)으로도 부른다 */
+export const citedAnnexes = (articles: readonly Article[]): string[] => {
+  const short = articles.flatMap(a => [...a.text.matchAll(/이하\s*["“”'‘’]([^"“”'‘’]{2,20})["“”'‘’]/g)].map(m => m[1])).filter(name => !name.endsWith("조례"))
+  const isOther = (before: string) => OTHER_LAW.test(before) || OTHER_ARTICLE.test(before) || short.some(name => before.replace(/의?\s*$/, "").endsWith(name))
+  return [...new Set(articles.flatMap(a => [...a.text.matchAll(/별표\s*(?:제\s*)?(\d+)(?:\s*의\s*(\d+))?/g)]
+    .filter(m => !isOther(a.text.slice(Math.max(0, m.index - 90), m.index)))
+    .map(m => m[2] ? `${m[1]}의${m[2]}` : m[1])))]
+}
 
 export interface Picked {
   how: "title" | "whole" | "body"
