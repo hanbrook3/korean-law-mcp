@@ -87,6 +87,9 @@ describe("옛 회신 알림", () => {
   })
   it("정북일조 기준이 옮겨지기 전의 회신을 알리고, 회신일을 모르면 확인필요로 둔다", () => {
     expect(staleNotes(rec({ date: "2025-05-26", answer: "영 제86조제1항" })).join()).toContain("제61조제1항으로 옮겨")
+    // 학교 일조, 다른 법의 제86조, 소방시설·편의시설이라는 낱말만으로는 붙이지 않는다
+    for (const answer of ["교사의 일조시간 확보", "「국토의 계획 및 이용에 관한 법률」 제86조제7항", "소방시설에 해당한다", "고객편의시설"])
+      expect(staleNotes(rec({ date: "2021-05-26", answer }))).toEqual([])
     expect(staleNotes(rec({ date: "", published: "2023" }))[0]).toBe("회신일 확인필요")
   })
   it("줄이 끊긴 조문 인용도 읽는다", () => {
