@@ -1,7 +1,7 @@
 import { GUIDES, guideSources } from "./guides.js"
 import { describe, expect, it } from "vitest"
 import { ALL_TOPICS, matchTopics, TOPIC_IDS } from "./match.js"
-import { ambiguousRegion, orgMatches, regionLevels, regionPlan } from "./region.js"
+import { ambiguousRegion, orgMatches, regionLevels, regionPlan, provinceOnly } from "./region.js"
 import { fixedCalls, readBudget, ruleCalls, rulePlan } from "./budget.js"
 import { ANNEX_REF_RE } from "./annexes.js"
 import { tablesToText } from "./annex-table.js"
@@ -65,10 +65,26 @@ describe("대지 위치 → 지자체", () => {
     ["서울시 강남구", [["서울특별시", "강남구"], ["서울특별시"]]],
     ["경기도 성남시 분당구", [["경기도", "성남시"]]],
     ["대구 군위군", [["대구광역시", "군위군"], ["대구광역시"]]],
-    ["제주시", [["제주시"]]],
+    ["제주시", [["제주특별자치도"]]],
+    ["서귀포시 서귀동", [["제주특별자치도"]]],
+    ["서울특별시, 강남구", [["서울특별시", "강남구"], ["서울특별시"]]],
+    ["서울/강남구", [["서울특별시", "강남구"], ["서울특별시"]]],
+    ["서울특별시강남구 역삼동", [["서울특별시", "강남구"], ["서울특별시"]]],
+    ["서울시강남구", [["서울특별시", "강남구"], ["서울특별시"]]],
+    ["경기도김포시", [["경기도", "김포시"]]],
+    ["부산시부산진구", [["부산광역시", "부산진구"], ["부산광역시"]]],
+    ["부산진구", [["부산진구"]]],
     ["제주도 제주시", [["제주특별자치도"]]],
     ["풍무동", []],
   ])("%s", (region, levels) => expect(regionLevels(region)).toEqual(levels))
+
+  it("시·도만 알아봤으면 못 알아본 말을 알린다", () => {
+    expect(provinceOnly("서울 강남")).toEqual({ province: "서울특별시", unread: ["강남"] })
+    expect(provinceOnly("경기 성남 분당")).toEqual({ province: "경기도", unread: ["성남", "분당"] })
+    expect(provinceOnly("서울특별시 역삼동 737")).toEqual({ province: "서울특별시", unread: ["역삼동"] })
+    expect(provinceOnly("경기도")).toEqual({ province: "경기도", unread: [] })
+    for (const ok of ["서울특별시 강남구 역삼동", "강남구", "세종특별자치시 나성동", "제주시 이도이동", ""]) expect(provinceOnly(ok)).toBeUndefined()
+  })
 
   it("경기도 광주시와 광주광역시를 섞지 않는다", () => {
     expect(orgMatches("경기도 광주시", ["경기도", "광주시"])).toBe(true)

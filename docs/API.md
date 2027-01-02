@@ -1,6 +1,6 @@
 # Korean Law MCP - API Reference
 
-> **v4.15.35** | 11개 노출 도구 (내부 113개, 미노출 도구는 execute_tool 또는 직접 호출로 접근)
+> **v4.15.35** | 11개 노출 도구 (내부 114개, 미노출 도구는 execute_tool 또는 직접 호출로 접근)
 
 도구 구조는 [README.md](../README.md) 참조.
 상세 파라미터는 각 도구의 Zod 스키마(`src/tools/*.ts`) 참조.
@@ -109,6 +109,7 @@
 | `review_building_code` | 건축 설계·인허가 법규검토 자료 수집. 질문에서 쟁점(건폐율·일조·주차·피난·방화·장애인 편의시설·BF 인증·설계변경·영향평가와 심의 대상 등)을 알아보고 지구단위계획(확인처 안내) → 조례 조문·별표 → 시행규칙 → 고시 → 시행령 → 법률 원문과 별표, 법제처 해석례·부처 질의회신·판례·행정심판을 함께 조회. 해석례·판례는 제목으로 고른 뒤 본문을 열어 쟁점을 다룬 것만 요지로 싣는다. 갈래마다 원문 확보·원문 일부·요지 확보·해당 없음·확인필요·0건·조회 실패를 표시하고 조문 제목이 등록된 것과 다르면 조문 이동을 알린다. `region`(시·도부터), `date`(허가 신청일 등 기준일), `topic`, `keyword` 선택 |
 | `search_building_qna` | (execute_tool 경유) 미리 모아 둔 건축 관련 질의회신·해석례 검색. `query` 로 찾고 `id` 로 전문을 연다. `kind="case"` 면 모아 둔 법원 판례에서 찾는다. `agency`, `limit` 선택. 서버에 데이터베이스 파일이 있을 때만 쓴다(`BUILDING_QNA_DB`, 판례는 `BUILDING_CASE_DB`. 만들기: `node build/qna-build.js --work 폴더 --out 파일`, 새 자료만 받기: `--update qna\|case\|all`) |
 | `search_building_data` | (execute_tool 경유) 공공데이터포털 건축·토지 자료. `kind`: `land_use`(용도지역별 세부 용도 가능 여부와 단서), `land_use_laws`(용도지역에 걸린 조항), `building_register`(건축물대장), `building_permit`·`housing_permit`(인허가), `land_trade`·`apt_trade`·`presale_trade`(실거래가). `code` 는 필지고유번호 19자리·법정동코드 10자리·시·군·구코드 5자리. 서버에 인증키 파일이 있을 때만 쓴다(`PUBLIC_DATA_KEY_FILE`) |
+| `check_building_limits` | (execute_tool 경유) 계획값과 법정 한도를 견주어 준수·재확인·미달·초과와 남는 값을 적는다. `checks` 배열에 `item`·`plan`·`limit`·`rule`(`max` 이하, `min` 이상)·`unit`·`basis`. 한도의 0.1% 안으로 붙은 값은 재확인으로 표시한다(이 도구가 정한 표시 기준이며 법령의 기준이 아니다) |
 
 ### 검색 (18개)
 

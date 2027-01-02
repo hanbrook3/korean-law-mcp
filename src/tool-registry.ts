@@ -17,6 +17,7 @@ import { getRequestSignal, requestContext, runWithRequestContext, throwIfRequest
 import { discoverTools, DiscoverToolsSchema, executeTool, ExecuteToolSchema, setAllToolsRef } from "./tools/meta-tools.js"
 import { ReviewBuildingCodeSchema, reviewBuildingCode } from "./tools/building-review.js"
 import { SearchBuildingDataSchema, searchBuildingData } from "./tools/building-data.js"
+import { CheckBuildingLimitsSchema, checkBuildingLimits } from "./tools/building-limits.js"
 import { SearchBuildingQnaSchema, searchBuildingQna } from "./tools/building-qna.js"
 import { LOCAL_TOOLS, V3_EXPOSED, TOOL_TITLES, DIRECTORY_TITLES, type ToolProfile } from "./lib/tool-profiles.js"
 import { searchDecisions, SearchDecisionsSchema, getDecisionText, GetDecisionTextSchema } from "./tools/unified-decisions.js"
@@ -218,6 +219,12 @@ export const allTools: McpTool[] = [
     description: "[건축] 공공데이터포털 건축·토지 자료 조회. 용도지역에서 세부 용도(아파트·일반음식점 등)가 되는지와 단서, 용도지역에 걸린 법령·조례 조항, 지번의 건축물대장(규모·층수·주차·승강기·지역지구), 지번이나 법정동의 건축허가·주택사업계획승인 내역, 토지·아파트·분양권 실거래가를 돌려준다. 토지이용규제 자료는 조항을 찾는 용도이고 판정 근거는 법령·조례 원문이다. 인증키가 설정된 서버에서만 쓴다.",
     schema: SearchBuildingDataSchema,
     handler: searchBuildingData
+  },
+  {
+    name: "check_building_limits",
+    description: "[건축] 계획값과 법정 한도를 견주어 준수·재확인·미달·초과와 남는 값을 적는다. 한도와 같거나 바짝 붙은 값(한도의 0.1% 이내)은 재확인으로 표시한다. 한도 값은 법령·조례 원문에서 확인해 넣는다.",
+    schema: CheckBuildingLimitsSchema,
+    handler: checkBuildingLimits
   },
 
   // === 법령-자치법규 연계 ===

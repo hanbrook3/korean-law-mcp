@@ -172,7 +172,7 @@ describe("public directory tools", () => {
         expect(t.description).not.toContain("outputPath")
         expect(t.description).toBeTruthy()
         expect(t.inputSchema.properties).not.toHaveProperty("apiKey")
-        expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: !["parse_jo_code", "get_external_links", "analyze_document"].includes(t.name) })
+        expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: !["check_building_limits", "parse_jo_code", "get_external_links", "analyze_document"].includes(t.name) })
       }
       const search = tools.find(t => t.name === "advanced_search")!
       expect(search.inputSchema.properties).not.toHaveProperty("org")

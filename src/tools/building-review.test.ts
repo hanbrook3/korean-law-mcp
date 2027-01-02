@@ -64,6 +64,21 @@ describe("review_building_code", () => {
     expect(text).not.toContain("녹색건축 조례")
     expect(text).toContain("원문 그대로의 문장이다")
   })
+  it("시·도만 알아봤으면 시·군·구 조례를 못 봤다고 적는다", async () => {
+    const text = await run(client().api, { query: "부설주차장", region: "서울 강남" })
+    expect(text).toMatch(/시·군·구를 알아보지 못함: ⚠️ 확인필요/)
+    expect(text).toContain("'강남'")
+    expect(await run(client().api, { query: "부설주차장", region: "서울 강남구" })).not.toContain("시·군·구를 알아보지 못함")
+  })
+  it("한도에 바짝 붙은 값을 재확인으로 적으라고 알린다", async () => {
+    expect(await run(client().api, { query: "조경면적", region: "서울 강남구" })).toMatch(/재확인[^\n]*check_building_limits/)
+  })
+  it("조례 부칙의 유효기간을 싣는다", async () => {
+    const getOrdinance = async () => JSON.stringify({ LawService: {
+      조문: { 조: [{ 조제목: "용적률의 완화", 조내용: "제51조(용적률의 완화) 완화한다" }] },
+      부칙: { 부칙공포번호: "9644", 부칙공포일자: "20250519", 부칙내용: "제2조(유효기간) 제51조 규정은 2099년 5월 18일까지 적용한다." } } })
+    expect(await run(client({ getOrdinance }).api, { query: "용적률", region: "경기도 김포시" })).toContain("2099년 5월 18일까지")
+  })
   it("0건과 실패를 나눠 적는다", async () => {
     const zero = await run(client().api, { query: "정북일조", region: "경기도 김포시" })
     expect(zero).toMatch(/법제처 법령해석례: ○ 검색 0건/)

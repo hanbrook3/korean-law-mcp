@@ -19,8 +19,25 @@ const MERGED_OLD = ["광주광역시", "전라남도"]
 /** 자치법규를 찾을 단계. 낱말 목록은 지자체기관명("경기도 김포시")과 대조한다 */
 export type RegionLevel = readonly string[]
 
+const PROVINCES = [...new Set([...Object.values(ALIAS), "광주광역시", MERGED])].filter(w => w !== "광주시")
+const PREFIXES = [...new Set([...PROVINCES, ...Object.keys(ALIAS)])].filter(w => w !== "광주").sort((a, b) => b.length - a.length)
+/** 제주의 행정시. 조례는 도에만 있다 */
+const JEJU_CITY = /^(?:제주시|서귀포시)$/
+
+/** "서울시강남구"처럼 붙여 쓴 시·도를 떼어 낸다. 부산진구는 그 자체가 구 이름이다 */
+function unglue(word: string): string[] {
+  if (PROVINCES.includes(word) || ALIAS[word] || word === "부산진구") return [word]
+  const head = PREFIXES.find(p => word.startsWith(p) && REGION_RE.test(word.slice(p.length)))
+  return head ? [head, word.slice(head.length)] : [word]
+}
+
+function rawWords(region: string): string[] {
+  const raw = region.split(/[\s,/·()]+/).filter(Boolean).flatMap(unglue)
+  return JEJU_CITY.test(raw[0] ?? "") ? ["제주특별자치도", ...raw] : raw
+}
+
 function regionWords(region: string): string[] {
-  const raw = region.trim().split(/\s+/)
+  const raw = rawWords(region)
   // 경기도 광주시에는 구가 없다
   if (/^광주시?$/.test(raw[0]) && raw[1]?.endsWith("구")) raw[0] = "광주광역시"
   return raw.map(w => ALIAS[w] ?? w).filter(w => REGION_RE.test(w))
@@ -48,6 +65,14 @@ export function regionLevels(region: string, date?: string): RegionLevel[] {
 export function ambiguousRegion(levels: readonly RegionLevel[]): string | undefined {
   const only = levels.length === 1 && levels[0].length === 1 ? levels[0][0] : undefined
   return only === "광주시" ? "광주광역시, 경기도 광주시" : undefined
+}
+
+/** 시·도만 알아본 대지 위치. 시·군·구 조례를 보지 못했는데 조용히 넘어가지 않게 한다. 시·군·구에 조례가 없는 세종·제주는 뺀다 */
+export function provinceOnly(region: string): { province: string; unread: string[] } | undefined {
+  const words = regionWords(region)
+  const [province] = words
+  if (words.length !== 1 || !PROVINCES.includes(province) || /^(?:세종|제주)/.test(province)) return undefined
+  return { province, unread: rawWords(region).slice(1).filter(w => /^[가-힣]+\d*[가-힣]*$/.test(w)) }
 }
 
 export interface RegionPlan {

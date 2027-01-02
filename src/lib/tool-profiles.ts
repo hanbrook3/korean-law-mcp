@@ -112,11 +112,11 @@ export const DIRECTORY_TITLES: Record<string, string> = {
   search_decisions: "분야별 결정례 검색", get_decision_text: "분야별 결정문 조회",
   verify_citations: "인용 검증", cite_check: "후속 판례 조회", applicable_law: "특정 날짜의 법령 조회",
   review_building_code: "건축 법규 자료 모아 보기", search_building_qna: "건축 질의회신 검색",
-  search_building_data: "건축물대장과 인허가, 실거래가 조회",
+  search_building_data: "건축물대장과 인허가, 실거래가 조회", check_building_limits: "계획값과 법정 한도 비교",
 }
 
 // These handlers do not call any external service.
-export const LOCAL_TOOLS = new Set(["parse_jo_code", "get_external_links", "analyze_document"])
+export const LOCAL_TOOLS = new Set(["check_building_limits", "parse_jo_code", "get_external_links", "analyze_document"])
 
 export type ToolProfile = "default" | "directory"
 
@@ -202,7 +202,7 @@ export const TOOL_CATEGORIES: Record<string, string[]> = {
   "법령조회": ["get_law_text", "get_article_detail", "get_batch_articles", "get_article_with_precedents", "get_law_info", "search_articles_in_law", "get_upcoming_changes"],
   "행정규칙": ["search_admin_rule", "get_admin_rule", "compare_admin_rule_old_new"],
   "자치법규": ["search_ordinance", "get_ordinance", "ordinance_radar", "chain_ordinance_compare"],
-  "건축법규검토": ["review_building_code", "search_building_qna", "search_building_data"],
+  "건축법규검토": ["review_building_code", "search_building_qna", "search_building_data", "check_building_limits"],
   "법령연계": ["get_linked_ordinances", "get_linked_ordinance_articles", "get_delegated_laws", "get_linked_laws_from_ordinance", "get_delegated_ordinances", "compare_ordinance_with_law"],
   "비교분석": ["compare_old_new", "get_three_tier", "compare_articles"],
   "개정입안": ["legal_analysis", "amendment_table"],

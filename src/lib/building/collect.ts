@@ -17,7 +17,7 @@ import { ordinanceLegs } from "./ordinances.js"
 import { decisionLegs } from "./references.js"
 import { caseLegs, dropRepeated } from "./case-leg.js"
 import { qnaLegs } from "./qna-leg.js"
-import { ambiguousRegion, needsProvince, orgMatches, regionPlan, type RegionPlan } from "./region.js"
+import { ambiguousRegion, needsProvince, orgMatches, provinceOnly, regionPlan, type RegionPlan } from "./region.js"
 import { resolveTopic } from "./resolve.js"
 import { statuteLegs } from "./statutes.js"
 import type { ArticleRef, BuildingTopic, OrdinanceRef } from "./types.js"
@@ -88,7 +88,12 @@ function ordinanceSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPl
   if (plan.levels.length === 0) return check(`'${input.region}'에서 지자체 이름을 알아보지 못했다. 시·도와 시·군·구를 넣어 다시 조회한다`)
   const ambiguous = ambiguousRegion(plan.levels)
   if (ambiguous) return check(`'${input.region}'만으로는 어느 지자체인지 알 수 없다: ${ambiguous}. region 에 시·도까지 적어 다시 조회한다`)
-  return ordinanceLegs(ctx, plan, ordinancesOf(input.topic), words, `${input.query ?? ""} ${input.keyword ?? ""}`)
+  const wide = provinceOnly(input.region)
+  const missed = !wide ? [] : [fixed({
+    title: wide.unread.length > 0 ? "시·군·구를 알아보지 못함" : "시·군·구가 없음", status: "check",
+    text: `${wide.province} 조례만 찾았다${wide.unread.length > 0 ? `. '${wide.unread.join(" ")}'에서 시·군·구 이름을 알아보지 못했다` : ""}. 시·군·구 조례가 따로 있을 수 있으니 region 을 '${wide.province} ○○구(시·군)'처럼 적어 다시 조회한다`,
+  })]
+  return [...missed, ...ordinanceLegs(ctx, plan, ordinancesOf(input.topic), words, `${input.query ?? ""} ${input.keyword ?? ""}`)]
 }
 
 function sectionSources(ctx: ReviewContext, input: ReviewInput, plan: RegionPlan, notes: readonly Leg[]): Array<{ heading: string; sources: Source[] }> {

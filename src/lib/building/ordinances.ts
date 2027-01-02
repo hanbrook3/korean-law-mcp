@@ -6,12 +6,14 @@ import { extractTag, parseSearchXML, toArray } from "../xml-parser.js"
 import { clip, guard, type Leg, type ReviewContext, type Source } from "./leg.js"
 import { todayKst } from "../law-lineage.js"
 import { CORE_ARTICLE_RE, KIND, kindMatches, OFFICE_ARTICLE_RE, SIDE_ARTICLE_RE } from "./ordinance-kinds.js"
+import { addendaLegs } from "./ordinance-addenda.js"
 import { annexUnits, ordinanceAnnexLegs, type OrdinanceRow as Row } from "./ordinance-annex.js"
 import { isDistrict, orgMatches, type RegionLevel, type RegionPlan } from "./region.js"
 import type { OrdinanceKind, OrdinanceRef } from "./types.js"
 import { excerpt, mentions } from "./words.js"
 
-const ARTICLE_MAX = 3_500
+/** 서울 도시계획 조례 제51조(용적률의 완화)가 4,500자쯤이고 한시 완화가 맨 끝 호에 있다 */
+const ARTICLE_MAX = 5_500
 const MAX_ARTICLES = 7
 /** 제목이 아니라 본문에서 찾은 조문은 쟁점과 멀 수 있어 적게 싣는다 */
 const MAX_SCANNED = 4
@@ -107,6 +109,7 @@ async function readOrdinance(ctx: ReviewContext, row: Row, ref: OrdinanceRef, wo
   if (articles.length > max) {
     legs.push({ title: `${head} 싣지 않은 조문`, status: "note", text: `제목이나 본문에 쟁점의 말이 든 조문이 더 있다: ${articles.slice(max, max + 20).map(a => a.title).join(", ")}` })
   }
+  legs.push(...addendaLegs(head, svc.부칙, articles, ctx.date ?? todayKst()))
   legs.push(...await ordinanceAnnexLegs(ctx, row, annexUnits(svc), { pattern: ref.annex, cited: citedAnnexes(articles.slice(0, max)), words, query }))
   if (legs.length > 0) return legs
   if (all.length === 0) return [{ title: head, status: "check", text: "조례는 찾았으나 조문을 읽지 못했다" }]
