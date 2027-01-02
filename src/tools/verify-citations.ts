@@ -16,6 +16,7 @@
  *   ⚠ 법령명 불명확 / 부분 매칭 / API 실패
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { buildJO } from "../lib/law-parser.js"
@@ -638,10 +639,13 @@ async function renamedLineage(apiClient: LawApiClient, old: LawInfo, apiKey?: st
   }
 }
 
+/** 현행 본문을 받을 열쇠. MST 는 시행 전 개정까지 합친 글이 올 수 있어 법령ID 를 먼저 쓴다(mst-version.ts) */
+const currentRef = (law: LawInfo) => (law.lawId ? { lawId: law.lawId } : { mst: law.mst })
+
 /** 조문 범위 힌트 " (존재 범위: 제N조~제M조)". 장식 정보라 실패는 빈 문자열로 둔다(판정을 바꾸지 않는다). */
-async function articleRangeHint(apiClient: LawApiClient, mst: string, apiKey?: string): Promise<string> {
+async function articleRangeHint(apiClient: LawApiClient, law: LawInfo, apiKey?: string): Promise<string> {
   try {
-    const fullJson = JSON.parse(await apiClient.getLawText({ mst, apiKey }))
+    const fullJson = JSON.parse(await apiClient.getLawText({ ...currentRef(law), apiKey }))
     const fullRaw = fullJson?.법령?.조문?.조문단위
     const fullUnits = toArray<any>(fullRaw)
     const nums = fullUnits
@@ -662,20 +666,20 @@ async function articleRangeHint(apiClient: LawApiClient, mst: string, apiKey?: s
  */
 interface VerifyMemo {
   resolveLaw(lawName: string): Promise<LawResolution>
-  rangeHint(mst: string): Promise<string>
+  rangeHint(law: LawInfo): Promise<string>
   /** 별표·서식 목록. 법령마다 한 번만 받는다(#244) */
-  annexIndex(mst: string): Promise<AnnexEntry[]>
+  annexIndex(law: LawInfo): Promise<AnnexEntry[]>
 }
 
 /**
- * 별표·서식 목록은 법령 본문(target=law, MST)의 별표단위다. 별표 검색 색인(licbyl)은 개정으로 생긴 별표를 늦게 싣는다(#77).
+ * 별표·서식 목록은 현행 법령 본문의 별표단위다. 별표 검색 색인(licbyl)은 개정으로 생긴 별표를 늦게 싣는다(#77).
  * 본문에 별표 내용까지 들어 있어 크다(의료법 시행규칙 1.3 MB, 식품위생법 시행규칙 1.8 MB). 목록만 6시간 둔다(annex-canonical 의 별표단위와 같다)
  */
-async function loadAnnexIndex(apiClient: LawApiClient, mst: string, apiKey?: string): Promise<AnnexEntry[]> {
-  const cacheKey = `annexindex:${mst}`
+async function loadAnnexIndex(apiClient: LawApiClient, law: LawInfo, apiKey?: string): Promise<AnnexEntry[]> {
+  const cacheKey = `annexindex:${law.mst}`
   const cached = lawCache.get<AnnexEntry[]>(cacheKey)
   if (cached) return cached
-  const index = parseAnnexIndex(await apiClient.getLawText({ mst, apiKey }))
+  const index = parseAnnexIndex(await apiClient.getLawText({ ...currentRef(law), apiKey }))
   lawCache.set(cacheKey, index, 6 * 60 * 60 * 1000)
   return index
 }
@@ -703,19 +707,19 @@ function createVerifyMemo(apiClient: LawApiClient, text: string, apiKey?: string
       }
       return p
     },
-    rangeHint(mst) {
-      let p = ranges.get(mst)
+    rangeHint(law) {
+      let p = ranges.get(law.mst)
       if (!p) {
-        p = articleRangeHint(apiClient, mst, apiKey)
-        ranges.set(mst, p)
+        p = articleRangeHint(apiClient, law, apiKey)
+        ranges.set(law.mst, p)
       }
       return p
     },
-    annexIndex(mst) {
-      let p = annexIndexes.get(mst)
+    annexIndex(law) {
+      let p = annexIndexes.get(law.mst)
       if (!p) {
-        p = loadAnnexIndex(apiClient, mst, apiKey)
-        annexIndexes.set(mst, p)
+        p = loadAnnexIndex(apiClient, law, apiKey)
+        annexIndexes.set(law.mst, p)
       }
       return p
     },
@@ -841,7 +845,7 @@ async function verifyOne(
 
   // 2단계: 해당 조문 조회 (raw JSON 필요 — getLawText tool 대신 apiClient 직접)
   try {
-    const jsonText = await apiClient.getLawText({ mst: chosen.mst, jo: cite.joCode, apiKey })
+    const jsonText = await apiClient.getLawText({ ...currentRef(chosen), jo: cite.joCode, apiKey })
     const json = JSON.parse(jsonText)
     const rawUnits = json?.법령?.조문?.조문단위
     const units = toArray<any>(rawUnits)
@@ -856,7 +860,7 @@ async function verifyOne(
 
     if (!found) {
       // 전체 조회로 범위 힌트 (같은 법령의 없는 조문이 여럿이어도 전문은 한 번만 받는다)
-      const rangeHint = await memo.rangeHint(chosen.mst)
+      const rangeHint = await memo.rangeHint(chosen)
       return `✗ ${formatCitationLabel(cite, chosen.lawName)} — [NOT_FOUND] 해당 조문 없음${rangeHint}`
     }
 
@@ -951,7 +955,7 @@ async function annexVerdict(cite: AnnexCitation, memo: VerifyMemo): Promise<stri
   const law = r.law
   if (!law.mst) return `⚠ ${label}. MST 추출 실패`
   try {
-    return judgeAnnexCitation(cite, law.lawName, await memo.annexIndex(law.mst))
+    return judgeAnnexCitation(cite, law.lawName, await memo.annexIndex(law))
   } catch (e) {
     throwIfRequestCancelled()
     if (e instanceof AnnexIndexShapeError) return `⚠ ${law.lawName} ${cite.display}. 별표 목록 확인 실패 (API 응답 형식 이상)`
@@ -1048,7 +1052,7 @@ export async function verifyCitations(
     }
     const renamedCount = results.filter((r) => r.includes("[RENAMED]")).length
     if (renamedCount > 0) {
-      output += `\n⟳ [RENAMED_REFERENCE] ${renamedCount}건은 제명이 바뀐 법령의 옛 이름 인용입니다. 폐지가 아니라 같은 법령이 이름을 바꿨으니 현행 명칭으로 고치고, 조문 번호는 legal_analysis(mode="applicable_law", lawName, date)로 시점별로 확인하세요.\n`
+      output += `\n⟳ [RENAMED_REFERENCE] ${renamedCount}건은 제명이 바뀐 법령의 옛 이름 인용입니다. 폐지가 아니라 같은 법령이 이름을 바꿨으니 현행 명칭으로 고치고, 조문 번호는 ${toolHint("applicable_law", "lawName, date")}로 시점별로 확인하세요.\n`
     }
     if (warnCount + annexWarn > renamedCount + annexResults.filter((r) => r.includes("[RENAMED]")).length) {
       output += `\n💡 ⚠ 항목은 법령명 불명확/부분 매칭/API 일시 실패 등. 법령명을 명시하거나 재시도하세요.\n`

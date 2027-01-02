@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, afterEach } from "vitest"
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest"
 import { LawApiClient } from "./api-client.js"
+import { lawCache } from "./cache.js"
 
 // getLawText 의 target 선택 회귀.
 //
@@ -43,20 +44,23 @@ async function settleWithFakeTimers<T>(run: () => Promise<T>, assert: (p: Promis
   }
 }
 
-describe("getLawText: MST 단독은 target=law 로 한 번에 간다", () => {
+// 2027-01-02: target=law 는 먼저 공포된 시행 전 개정까지 합친 글을 줘서, 받은 시행일로 eflaw 를 한 번 더 부른다(mst-version.test.ts)
+describe("getLawText: MST 단독은 target=law 로 시작한다", () => {
+  beforeEach(() => lawCache.clear())
   afterEach(() => vi.unstubAllGlobals())
 
-  it("MST 단독 조회는 eflaw 를 거치지 않고 target=law 1회로 끝난다", async () => {
+  it("MST 단독 조회는 target=law 로 시행일을 알아낸 뒤 그 시행일의 eflaw 를 받는다", async () => {
     const urls = recordFetch(() => jsonRes(LAW_BODY))
 
     const client = new LawApiClient({ apiKey: "test" })
     const text = await client.getLawText({ mst: "288579" })
 
     expect(text).toContain("기본정보")
-    expect(urls).toHaveLength(1)
+    expect(urls).toHaveLength(2)
     expect(urls[0]).toContain("target=law")
     expect(urls[0]).toContain("MST=288579")
-    expect(urls[0]).not.toContain("target=eflaw")
+    expect(urls[1]).toContain("target=eflaw")
+    expect(urls[1]).toContain("efYd=20261002")
   })
 
   it("조문 단건 조회에 JO 파라미터를 유지한다", async () => {
@@ -65,9 +69,9 @@ describe("getLawText: MST 단독은 target=law 로 한 번에 간다", () => {
     const client = new LawApiClient({ apiKey: "test" })
     await client.getLawText({ mst: "285697", jo: "007500" })
 
-    expect(urls).toHaveLength(1)
+    expect(urls).toHaveLength(2)
     expect(urls[0]).toContain("target=law")
-    expect(urls[0]).toContain("JO=007500")
+    expect(urls.every(u => u.includes("JO=007500"))).toBe(true)
   })
 
   it("MST 와 lawId 를 함께 받으면 MST 만 싣는다 (MST 가 버전을 특정한다)", async () => {

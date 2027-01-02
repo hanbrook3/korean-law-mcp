@@ -48,4 +48,24 @@ describe("get_upcoming_changes", () => {
     expect(bad.content[0].text).toContain("[INVALID_INPUT] jo '정의'")
     expect(client.getLawText).not.toHaveBeenCalled()
   })
+
+  it("조문이 그대로고 별표만 바뀌면 별표를 알리고, 부칙의 시행일 단서를 원문으로 싣는다", async () => {
+    lawCache.clear()
+    const doc = (ef: string, annex: string) => JSON.stringify({ 법령: {
+      기본정보: { 법령명_한글: "도시교통정비 촉진법 시행령", 시행일자: ef },
+      조문: { 조문단위: [{ 조문여부: "조문", 조문번호: "24", 조문제목: "경감", 조문내용: "제24조(경감) 별표 4와 같다." }] },
+      별표: { 별표단위: { 별표번호: "0004", 별표가지번호: "00", 별표구분: "별표", 별표제목: "경감률", 별표내용: annex } },
+      부칙: { 부칙단위: { 부칙공포번호: "36683", 부칙내용: "제1조(시행일) 이 영은 공포한 날부터 시행한다. 다만, 별표 4 제1호나목의 개정규정은 2027년 8월 1일부터 시행한다." } },
+    } })
+    const client = {
+      searchLaw: vi.fn(async () => `<LawSearch><law><법령명한글>도시교통정비 촉진법 시행령</법령명한글><법령ID>002</법령ID><법령일련번호>289713</법령일련번호><시행일자>20270801</시행일자><공포일자>20260915</공포일자><공포번호>36683</공포번호><현행연혁코드>시행예정</현행연혁코드><제개정구분명>일부개정</제개정구분명></law></LawSearch>`),
+      getLawText: vi.fn(async (p: { mst?: string }) => p.mst ? doc("20270801", "나. 7%") : doc("20260915", "나. 5%")),
+    } as unknown as LawApiClient
+    const t = (await getUpcomingChanges(client, { lawId: "002" })).content[0].text
+    expect(t).toContain("바뀌는 조 0개")
+    expect(t).toContain("바뀌는 별표·서식 1개")
+    expect(t).toContain("별표 4(경감률)\n- 나. 5%\n+ 나. 7%")
+    expect(t).toContain("다만, 별표 4 제1호나목의 개정규정은 2027년 8월 1일부터 시행한다.")
+    expect(t).toContain("조항마다 시행일이 다름")
+  })
 })

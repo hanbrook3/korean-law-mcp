@@ -4,10 +4,13 @@
  * - AbortController for timeout
  */
 
+import { AgencyInputError, checkAgencyUrl } from "./agency-input.js"
 import { followLawAntibot } from "./law-antibot.js"
 import { ExecutionLimitError } from "./execution-limits.js"
 import { classifyOkBody, MISS_CONFIRM_DELAY_MS, UpstreamRecordMissingError, UpstreamUnavailableError } from "./upstream-miss.js"
-import { assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
+import { clearAccessRestriction, noteAccessRestriction, assertUpstreamReachable, noteUpstreamFailure, noteUpstreamResponse } from "./upstream-circuit.js"
+import { noteReused, waitForUpstreamSlot } from "./upstream-pace.js"
+import { joinResponseFill, keepResponse, reuseResponse } from "./response-cache.js"
 import { BODY_IDLE_TIMEOUT_MS, UpstreamBodyStallError } from "./response-body.js"
 import { combineAbortSignals, getRequestSignal, requestCancelledError, requestContext, runWithRequestContext, throwIfRequestCancelled } from "./session-state.js"
 import { bindResponseContext } from "./response-body-context.js"
@@ -140,9 +143,46 @@ export async function fetchWithRetry(
   url: string,
   options: FetchWithRetryOptions = {}
 ): Promise<Response> {
+  checkAgencyUrl(url)
+  const deadlineAt = Date.now() + (options.deadline ?? DEFAULT_DEADLINE)
+  const reusable = !options.allowHtmlBody && (options.method ?? "GET") === "GET"
+  if (!reusable) return fetchNetwork(url, options, deadlineAt)
+
+  throwIfRequestCancelled()
+  const signal = combineAbortSignals(options.signal ?? undefined, getRequestSignal())
+  if (signal?.aborted) throw requestCancelledError(signal.reason)
+  let kept = await reuseResponse(url)
+  const fill = kept ? undefined : joinResponseFill(url, signal, deadlineAt - Date.now() - MIN_ATTEMPT_MS)
+  if (fill?.ready) {
+    await fill.ready
+    kept = await reuseResponse(url)
+  }
+  if (kept) {
+    noteReused()
+    requestContext.getStore()?.budget?.noteCacheHit()
+    return bindResponseContext(kept, signal, deadlineAt)
+  }
+
+  try {
+    const response = await fetchNetwork(url, options, deadlineAt)
+    if (response.status !== 200) {
+      fill?.release?.()
+      return response
+    }
+    return bindResponseContext(response, signal, deadlineAt, body => {
+      if (body) void keepResponse(url, body).finally(fill?.release)
+      else fill?.release?.()
+    })
+  } catch (error) {
+    fill?.release?.()
+    throw error
+  }
+}
+
+async function fetchNetwork(url: string, options: FetchWithRetryOptions, deadlineAt: number): Promise<Response> {
   const {
     timeout = DEFAULT_TIMEOUT,
-    deadline = DEFAULT_DEADLINE,
+    deadline: _deadline,
     retries = DEFAULT_RETRIES,
     retryDelay = DEFAULT_RETRY_DELAY,
     retryOn = DEFAULT_RETRY_ON,
@@ -156,7 +196,6 @@ export async function fetchWithRetry(
   let lastError: Error | null = null
   // 단건 조회의 미스 확정용: 빈 본문/HTML 관측 이력 (시도 순번과 무관)
   let sawBadBody = false
-  const deadlineAt = Date.now() + deadline
   const host = hostOf(url)
   /** 대기 뒤에도 한 번 더 시도할 시간이 남는가 */
   const hasTimeFor = (delayMs: number) => Date.now() + delayMs + MIN_ATTEMPT_MS <= deadlineAt
@@ -165,7 +204,10 @@ export async function fetchWithRetry(
   for (let attempt = 0; attempt <= retries; attempt++) {
     throwIfRequestCancelled()
     if (externalSignal?.aborted) throw requestCancelledError(externalSignal.reason)
-    assertUpstreamReachable(host)
+    let probeUntil = assertUpstreamReachable(host)
+    // 차례를 기다리는 사이 접속이 막혔을 수 있어 보내기 전에 다시 본다
+    const queued = await waitForUpstreamSlot(url, combineAbortSignals(externalSignal, getRequestSignal()), deadlineAt - Date.now() - MIN_ATTEMPT_MS)
+    if (queued && probeUntil === undefined) probeUntil = assertUpstreamReachable(host)
     attempts = attempt + 1
     const attemptTimeout = Math.max(1, Math.min(timeout, deadlineAt - Date.now()))
     const controller = new AbortController()
@@ -178,7 +220,21 @@ export async function fetchWithRetry(
 
     const headers = new Headers(fetchOptions.headers)
     if (!headers.has("user-agent")) headers.set("user-agent", DEFAULT_USER_AGENT)
-    if (!headers.has("referer") && isLawGoKrHost(url)) headers.set("referer", DEFAULT_REFERER)
+    if (isLawGoKrHost(url)) {
+      if (!headers.has("referer")) headers.set("referer", DEFAULT_REFERER)
+      const agency = new URL(url)
+      if (agency.pathname.startsWith("/DRF/")) {
+        // Set after pacing on each attempt. This is independent of legal effective dates.
+        headers.set("date", new Date().toUTCString())
+        if (!headers.has("accept")) {
+          switch (agency.searchParams.get("type")) {
+            case "XML": headers.set("accept", "application/xml, text/xml;q=0.9, */*;q=0.1"); break
+            case "JSON": headers.set("accept", "application/json, */*;q=0.1"); break
+            case "HTML": headers.set("accept", "text/html, */*;q=0.1"); break
+          }
+        }
+      }
+    }
 
     try {
       // This is intentionally charged per *attempt*: retry and anti-bot work
@@ -203,7 +259,8 @@ export async function fetchWithRetry(
           // Cancellation and budget exhaustion must stop the request rather
           // than silently falling through to more work.
           // 본문 정지도 원본으로 진행하지 않는다: 같은 본문이라 판정 프로브에서 다시 20초를 멈춘다
-          if (error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || signal?.aborted) {
+          // 분당 한도로 보내지 못한 것도 마찬가지다. 원본은 자료가 아니라 챌린지 페이지다
+          if (error instanceof AgencyInputError || error instanceof ExecutionLimitError || error instanceof UpstreamBodyStallError || error instanceof UpstreamUnavailableError || signal?.aborted) {
             void response.body?.cancel().catch(() => {})
             throw error
           }
@@ -216,9 +273,11 @@ export async function fetchWithRetry(
         // 200인데 빈 본문/HTML이면 그대로 흘려보내지 않는다 — 파서가 "missing root element"로
         // 터지기 때문이다. 검색 계열에선 점검·과부하로 보고 재시도하고, 단건 조회에선
         // 아래 `singleRecordLookup` 분기가 확인 1회 뒤 미스로 확정한다.
-        if (response.ok && (attempt < retries || (singleRecordLookup && sawBadBody))) {
+        if (response.ok && (isLawGoKrHost(url) || attempt < retries || (singleRecordLookup && sawBadBody))) {
           const bad = await runWithRequestContext({ signal }, () => classifyOkBody(response, externalSignal, allowHtmlBody))
-          if (bad === "empty" || (bad === "html" && !allowHtmlBody)) {
+          if (probeUntil !== undefined && !bad) clearAccessRestriction(host, probeUntil)
+          if ((attempt < retries || (singleRecordLookup && sawBadBody)) &&
+            (bad === "empty" || (bad === "html" && !allowHtmlBody))) {
             // 단건 조회에서 이 본문은 대개 "그 레코드 없음"이다. 본문만으로는 미스와
             // 일시 장애를 가를 수 없으므로 짧게 한 번 더 확인하고, 같은 답이면 사다리를
             // 마저 태우지 않고 미스로 표면화한다(빈 결과를 성공으로 반환하지 않는다).
@@ -266,10 +325,13 @@ export async function fetchWithRetry(
         if (lastError) console.error(`[upstream] 취소 전 ${attempts}회 시도 실패: ${lastError.message}`)
         throw requestCancelledError(getRequestSignal()?.reason ?? externalSignal?.reason)
       }
-      if (error instanceof ExecutionLimitError) throw error
+      if (error instanceof AgencyInputError || error instanceof ExecutionLimitError) throw error
       // 확인 재시도까지 마친 미스 판정 — 네트워크 오류로 오인해 사다리를 다시 열면 안 된다.
       if (error instanceof UpstreamRecordMissingError) throw error
       if (error instanceof UpstreamUnavailableError) {
+        if (isLawGoKrHost(url) && /접근\s*제한된\s*IP|IP\s*접근\s*제한/i.test(error.message)) {
+          noteAccessRestriction(host)
+        }
         console.error(`[upstream] ${error.message} - ${host}`)
         throw error
       }

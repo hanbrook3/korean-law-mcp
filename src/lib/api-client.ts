@@ -3,10 +3,12 @@
  */
 
 import { normalizeLawSearchText, resolveLawAlias } from "./search-normalizer.js"
+import { AgencyInputError } from "./agency-input.js"
 import { fetchWithRetry } from "./fetch-with-retry.js"
 import { readResponseText } from "./response-body.js"
 import { isAuthFailureBody, isBlankBody, isHtmlPage } from "./body-shape.js"
-import { throwIfScriptNotice } from "./upstream-miss.js"
+import { throwIfScriptNotice, UpstreamRecordMissingError } from "./upstream-miss.js"
+import { hasVersion, knownEffectiveDate, markUnmatched, rememberEffectiveDate } from "./mst-version.js"
 
 // 법제처 DRF는 정상 파라미터에도 연속 호출 버스트에 간헐 404를 낸다
 // (2026-07-19 행위시법 골드셋 R1에서 19콜 중 10콜 관측, 수초 내 자연 회복 —
@@ -49,6 +51,15 @@ export function hasLawNode(text: string): boolean {
   } catch {
     return true
   }
+}
+
+export function lawSearchTerm(query: string): string {
+  // 공백 연속을 먼저 하나로 뭉친다. normalizeLawSearchText(LexDiff 원본, 수정 금지)의 정규식이
+  // 공백 연속에 O(k²) 로 백트래킹해 10만 자 공백이면 15초가 걸렸다(2026-09-23 리뷰 C3).
+  // 30만 건 차등 퍼징에서 출력 차이 0건.
+  const normalizedQuery = normalizeLawSearchText(query.replace(/\s+/gu, " "))
+  const aliasResolution = resolveLawAlias(normalizedQuery)
+  return searchTerm(aliasResolution.canonical)
 }
 
 export class LawApiClient {
@@ -149,18 +160,12 @@ export class LawApiClient {
    * @param nw eflaw 전용 현행연혁 필터 (1=연혁, 2=시행예정, 3=현행). 미지정이면 전체
    */
   async searchLaw(query: string, apiKey?: string, display?: number, target: "law" | "eflaw" = "law", nw?: "1" | "2" | "3", page?: number): Promise<string> {
-    // 공백 연속을 먼저 하나로 뭉친다. normalizeLawSearchText(LexDiff 원본, 수정 금지)의 정규식이
-    // 공백 연속에 O(k²) 로 백트래킹해 10만 자 공백이면 15초가 걸렸다(2026-09-23 리뷰 C3).
-    // 30만 건 차등 퍼징에서 출력 차이 0건.
-    const normalizedQuery = normalizeLawSearchText(query.replace(/\s+/gu, " "))
-    const aliasResolution = resolveLawAlias(normalizedQuery)
-    const finalQuery = aliasResolution.canonical
-
+    const finalQuery = lawSearchTerm(query)
     const params = new URLSearchParams({
       OC: this.getApiKey(apiKey),
       type: this.getResponseType(),
       target,
-      query: searchTerm(finalQuery),
+      query: finalQuery,
     })
     if (display && display > 0) params.append("display", String(display))
     if (nw) params.append("nw", nw)
@@ -182,6 +187,36 @@ export class LawApiClient {
     jo?: string
     efYd?: string
     /** efYd 가 그 법령의 시행일이 아닐 수 있는 호출(사용자 입력). 미스를 확인 1회로 끊는다 */
+    efYdMayMiss?: boolean
+    /** 법령ID 같은 머리 정보만 쓸 때. 공포본의 시행일로 다시 받지 않는다 */
+    headOnly?: boolean
+    apiKey?: string
+  }): Promise<string> {
+    // MST 만 주면 target=law 가 시행 전 개정까지 합친 글을 준다. 거기 적힌 시행일로 eflaw 를 받아 그날의 글로 맞춘다.
+    // 시행일을 기억해 두므로 같은 공포본의 두 번째 조회부터는 한 번이다. 장애는 그대로 올린다 — 시행 전 문구로 대신하면 조용한 오답이다
+    if (params.mst && !params.efYd && !params.headOnly) {
+      const mst = String(params.mst)
+      const known = knownEffectiveDate(mst)
+      const merged = known ? undefined : await this.fetchLawText(params)
+      const efYd = known ?? rememberEffectiveDate(mst, merged!)
+      if (!efYd) return merged!
+      try {
+        const text = await this.fetchLawText({ ...params, efYd, efYdMayMiss: true })
+        if (hasVersion(text)) return text
+      } catch (error) {
+        if (!(error instanceof UpstreamRecordMissingError)) throw error
+      }
+      const fallback = merged ?? await this.fetchLawText(params)
+      return hasLawNode(fallback) ? markUnmatched(fallback) : fallback
+    }
+    return this.fetchLawText(params)
+  }
+
+  private async fetchLawText(params: {
+    mst?: string
+    lawId?: string
+    jo?: string
+    efYd?: string
     efYdMayMiss?: boolean
     apiKey?: string
   }): Promise<string> {
@@ -484,7 +519,11 @@ export class LawApiClient {
 
     if (params.lawId) apiParams.append("ID", String(params.lawId))
     if (params.jo) apiParams.append("JO", String(params.jo))
-    if (params.regDt) apiParams.append("regDt", String(params.regDt))
+    if (params.regDt == null && params.fromRegDt == null && params.toRegDt == null) {
+      apiParams.set("fromRegDt", "19480101")
+      apiParams.set("toRegDt", "20991231")
+    }
+    if (params.regDt != null) apiParams.append("regDt", String(params.regDt))
     if (params.fromRegDt) apiParams.append("fromRegDt", String(params.fromRegDt))
     if (params.toRegDt) apiParams.append("toRegDt", String(params.toRegDt))
     if (params.org) apiParams.append("org", String(params.org))
@@ -508,15 +547,18 @@ export class LawApiClient {
     extraParams?: Record<string, string>
     apiKey?: string
   }): Promise<string> {
-    const init: Record<string, string> = {
+    if (!params.target?.trim()) throw new AgencyInputError("fields", "법제처 조회 대상을 지정하세요.")
+    const apiParams = new URLSearchParams({
       OC: this.getApiKey(params.apiKey),
       target: params.target,
-    }
-    if (params.type) init.type = params.type
-    const apiParams = new URLSearchParams(init)
+      type: params.type ?? "XML",
+    })
 
     if (params.extraParams) {
       for (const [key, value] of Object.entries(params.extraParams)) {
+        if (/^(OC|target|type)$/i.test(key)) {
+          throw new AgencyInputError("fields", "법제처 공통 요청 항목은 중복 지정할 수 없습니다.")
+        }
         apiParams.append(key, key === "query" && params.endpoint === "lawSearch.do" ? searchTerm(String(value)) : String(value))
       }
     }

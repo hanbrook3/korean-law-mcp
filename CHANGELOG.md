@@ -4,7 +4,107 @@
 
 ### Added
 
-- `review_building_code`: 건축 설계·인허가 쟁점을 골라 조례 조문·별표, 시행규칙, 고시, 시행령, 법률 원문과 해석례·부처 질의회신·판례·행정심판을 한 번에 모은다. 해석례·판례는 제목이 쟁점과 맞는 것만 골라 싣는다. 갈래마다 원문 확보·목록 확보·확인필요·0건·조회 실패를 나눠 적고, 기준일(`date`)을 주면 법령과 조례를 그날 시행 중이던 판으로 본다
+- `review_building_code`: 건축 설계·인허가 쟁점을 골라 조례 조문·별표, 시행규칙, 고시, 시행령, 법률 원문·별표와 해석례·부처 질의회신·판례·행정심판을 한 번에 모은다. 해석례·판례는 제목으로 고른 뒤 본문을 열어 쟁점을 다룬 것만 요지로 싣는다. 조례를 따로 지정하지 않은 쟁점은 건축 조례 전문에서 쟁점의 말로 찾고, 시·군·구만 적어도 시·도를 알아내 시·도 조례까지 본다. 장애인·노인·임산부 관련 쟁점 7개(편의시설, BF 인증, 장애인전용주차구역, 주거약자용 주택, 이동편의시설, 차별금지, 장애인복지시설)를 법률·시행령·시행규칙·별표·고시·조례까지 담았다. 갈래마다 원문 확보·원문 일부·요지 확보·해당 없음·확인필요·0건·조회 실패를 나눠 적고, 기준일(`date`)을 주면 법령과 조례를 그날 시행 중이던 판으로 본다
+- `review_building_code` 의 고시 갈래: 쟁점마다 걸릴 수 있는 고시·화재안전기술기준 목록을 두고 물음에 맞는 것을 최대 3건 더 연다. 열지 않은 것과 제목 검색으로 새로 찾은 것은 이름을 알린다
+- `review_building_code`: 영향평가·심의 대상 쟁점 8개(한눈에 보기, 교통, 환경, 재해, 지하안전, 국가유산, 경관, 교육환경)와 특별건축구역·건축협정·결합건축을 더했다. 답변 규칙에 대상·검토·권장·비대상 구분, 비대상 사유, 판정에 쓴 수(연면적·부지면적·굴착깊이), 5칸 대조표를 넣었다
+- `search_building_qna`: 미리 모아 둔 건축 관련 질의회신·해석례에서 찾는다. 데이터베이스 파일(JSONL.gz)은 저장소·npm 묶음에 들어 있지 않고 서버에 따로 두며 위치는 `BUILDING_QNA_DB`(기본 `~/.korean-law-mcp/building-qna.jsonl.gz`)로 정한다. 없으면 `[NOT_CONFIGURED]` 로 답한다. 결과마다 회신 기관·문서번호·회신일·출처 쪽과 자료의 성격(법제처 해석례 / 부처 1차 해석 / 민원 회신 / 질의회신집)을 적고, 건축법 전부개정(2008)처럼 조 번호나 기준이 바뀌기 전의 회신이면 그렇다고 알린다. `review_building_code` 도 파일이 있으면 쟁점에 맞는 것을 함께 싣는다
+- `search_building_data`: 공공데이터포털의 토지이용규제정보·토지이용규제법령정보, 건축HUB 건축물대장·건축인허가·주택인허가, 토지·아파트·분양권 실거래가를 조회한다. "금지"에 붙은 단서를 함께 싣고, 허가일은 받은 뒤에 거른다(업스트림의 날짜 조건은 자료 생성일이다). 키는 `PUBLIC_DATA_KEY_FILE` 에 적은 파일에서 읽는다
+- `qna-build` 명령(`node build/qna-build.js`): 법제처 Open API 에서 건축 관련 해석례와 부처 1차 해석을 받아 위 데이터베이스를 만든다. 끊겨도 이어서 받고 받지 못한 것은 `failures.txt` 에 남긴다
+- `review_building_code` 의 장애인 관련 쟁점에 협회·기관 자료 갈래를 더했다. 경기도 편의시설 매뉴얼(2024)과 상세표준도(수정2판)의 성격, 지금 법령과 다른 곳, 법령에 없는 실무 사항을 법령과 나눠 적는다
+- 모아 둔 판례: 참조조문과 본문 낱말로 건축 관련 판례를 받아(`qna-build --update case`) `search_building_qna(kind="case")` 와 `review_building_code` 에 싣는다. 위치는 `BUILDING_CASE_DB`
+- 정기 갱신: 데이터베이스 폴더에 `refresh.json`(`{"days":7}`)을 두면 켜져 있는 서버가 스스로 새 해석례·회신·판례만 받아 덧붙인다. `epeopleKeyFile` 을 적으면 공공데이터포털 API(15074671)로 국민신문고 새 답변도 받는다 받아 보고 뺀 자료의 id 는 `building-cases.skip.txt` 에 적어 두면 다시 받지 않는다.
+- 정기 갱신에 `"kds": true` 를 적으면 국가건설기준센터의 현행 목록과 견주어 개정된 건설기준만 다시 받는다. 푼 글이 센터 화면 본문과 97% 넘게 맞을 때만 갈아 끼우고, 옛 글은 `.bak-날짜` 로 남긴다
+- 자료 구분에 "국민신문고 공개 답변"을 더했다. 지자체 등이 그 민원에 한 안내라 가장 가볍게 보고, 다른 자료로 다 차지 않을 때만 싣는다
+
+- `check_building_limits`: 계획값과 한도를 견주어 준수·재확인·미달·초과와 남는 값을 적는다. 한도와 같거나 0.1% 안으로 붙은 값은 재확인으로 표시한다. `review_building_code` 의 답변 규칙에도 같은 원칙을 넣었다
+- `review_building_code`: 조례 부칙의 유효기간(한시 완화의 적용 기한)을 그 조항의 원문과 함께 싣고, 기준일이 기한을 지났으면 알린다
+
+### Fixed
+
+- `review_building_code`: 건폐율·용적률 쟁점에서 「용적률의 완화」 조문이 다른 건폐율 조문에 밀려 빠지거나 뒤쪽 호가 잘리던 것을 고쳤다(서울 도시계획 조례 제51조제2항제9호)
+- `review_building_code`: 대지 위치를 쉼표·빗금으로 나누거나 "서울시강남구"처럼 붙여 적어도 시·도와 시·군·구를 알아본다. 제주시·서귀포시는 제주특별자치도 조례로 찾는다. 시·도만 알아봤으면 시·군·구 조례를 보지 못했다고 알린다
+- `review_building_code`: 부설주차장 쟁점에 제연설비·내력벽 회신이 섞이던 것처럼, 쟁점의 말이 스쳐 지나갔을 뿐인 질의회신을 싣지 않는다. 회신한 분야와 말이 나온 자리(제목·질의)를 함께 본다
+- `review_building_code`: 물음에 맞는 자료를 먼저 싣는다. 4,500자를 넘는 조문은 앞에서부터 자르지 않고 물음의 말이 든 항·호부터 싣고 뺀 호의 이름을 적는다(건축법 시행령 제119조제1항제9호 층수가 빠지던 문제). 면적·높이·층수 산정은 물은 갈래(층수·필로티·높이·지표면 등)의 말로 해석례·판례를 찾고, 조례에 맡긴 것이 없는 이 쟁점에서 예치금·공개공지 조례를 싣지 않는다. 법제처 해석례는 모아 둔 자료에서 물음과 가장 가까운 것을 골라 먼저 열고 본문은 법제처에서 새로 받는다. 모아 둔 판례는 실제로 다룬 쟁점(`topics`)이 맞는 것만 싣고 없으면 0건으로 적는다
+- `review_building_code`: 회신·해석례·판례가 인용한 조항이 뒤에 삭제됐거나 법령이 폐지·전부개정·개명됐으면 그 자료에 알림을 붙인다(예: 2015년에 삭제된 건축법 제60조제3항을 풀이한 해석례). 법제처 연혁과 현행 본문에서 뽑은 표(`law-changes-data.ts`)로 견준다
+- `review_building_code`: 전원합의체가 뒤에 바꾼 판례에 알림을 붙인다. 건축과 무관하다고 가려 둔 자료(`*.skip.txt`)는 법제처에서 바로 찾아도 싣지 않는다
+- 건설기준(건축구조기준 KDS 41·42·43, 콘크리트 KDS 14 20, 강구조 KDS 14 30·14 31)은 국가건설기준센터의 한글 원문을 풀어 자료 폴더의 `kds-*.txt` 에 두고 읽는다. `kds-index.json` 에 기준마다 개정일과 마지막으로 현행 목록과 견준 때를 적고, 답에 함께 싣는다. 견준 지 30일이 넘었거나 받지 못한 개정판이 있으면 알린다. 법제처에 전문이 없는 강구조 설계기준은 고시 검색 없이 이 글로 답한다
+- `review_building_code`: 건축구조기준의 43개 기준(콘크리트·강·목·조적·소규모건축 등)을 모두 읽고, 콘크리트구조 설계기준(KDS 14 20 00) 고시를 더했다. 조항 번호가 기준마다 1부터 다시 시작하므로 `# KDS …` 줄로 나눠 같은 기준 안에서만 윗 조항을 찾는다
+- `review_building_code`: 조례 조문의 "영 제3조의5 및 별표 1"과 "대가기준의 별표 5"를 조례 자신의 별표로 읽어 "별표 목록에 없다"고 적던 것을 고쳤다
+- 정기 갱신이 검색어 대신 법제처 목록 전체와 견줘 빠진 해석례·회신을 찾는다
+
+- MST 만 준 조문 조회(`get_law_text`·`get_article_detail`·`get_batch_articles`·별표 파일 링크)가 먼저 공포된 시행 전 개정까지 합친 글을 현행처럼 내던 것을 고쳤다(건축법 시행령 MST 293829 제61조). 그 공포본의 시행일로 한 번 더 받아 그날의 글을 쓰고, 받지 못하면 시행 전 문구가 섞였을 수 있다고 알린다. 인용 검증·벌칙 조문·신구조문대비표는 현행 법령ID 로 받는다
+- `get_upcoming_changes`: 별표·서식도 견준다. 별표만 바뀌는 개정이 "바뀌는 조 0개"로 끝나던 것을 고쳤다(도시교통정비 촉진법 시행령 제36683호). 공포본마다 부칙의 시행일 조항을 단서까지 원문으로 싣는다
+- `search_law` 의 시행예정 안내에 개정 전체가 그날 시행되는 것은 아닐 수 있다고 적는다
+- `get_annexes`: 행정규칙 이름에 섞여 나오던 화면 표시용 태그를 뗀다
+
+## [4.15.74] - 2026-12-24
+
+- Send explicit DRF response types, including XML for generic calls that previously relied on defaults. Reject overrides of common parameters. Set a matching Accept header unless supplied and stamp the HTTP Date after pacing on every send.
+- Keep legal effective dates separate from the request time. Request at most 100 rows per lsHistory page and calculate pagination using the transmitted size.
+- Retain the agency request budget, client quotas and tool catalog. Includes the 4.15.73 input checks.
+
+## [4.15.73] - 2026-12-24
+
+- Validate law change dates and article-history ranges before transmission, including direct and nested tool calls. Keep the established default article-history range in the client. Only require an effective date for the effective-law detail selector that needs it. Preserve current ID lookups and list searches.
+- Reject blank selectors, invalid page sizes, malformed credentials, control characters and inappropriate query values before reserving agency capacity. Count rejection reasons without recording content or keys.
+- Preserve the agency pacing limit, per-client quotas, shared refill and tool catalog.
+
+## [4.15.72] - 2026-12-24
+
+- Reuse complete, positive DRF responses for concurrent identical reads. Keep cancellation, deadlines, response budgets and key redaction independent for each reader.
+- Pace actual agency dispatches, release cancelled queue positions and stop duplicate searches on overload. Look up current law before sending the optional future-law query. Keep the 5-second queue limit and the configured agency cap.
+- Give ordinary cloud callers a turn in refill order within the existing 16-request, three-second bound. Return shared minute quota on single cache-only calls, retain client and daily accounting and avoid charging IP quota for rejected batches. Add aggregate admission counters.
+
+## [4.15.71] - 2026-12-24
+
+- Let up to 16 ordinary waiters recheck the shared minute quota for up to three seconds, enough to outlast a directory burst. Stop on disconnect, IP, daily or batch limits. Only admission is retried. Each admitted request executes once.
+
+## [4.15.70] - 2026-12-24
+
+- Protect up to 10 upcoming shared tokens for waiting directory calls for up to 2 seconds. Priority refills at 20% of the shared rate. Keep IP, batch, daily and upstream caps in force and recheck before execution.
+- Use direct directory tool names in follow-up examples and remove an unavailable wrapper from the administrative rule history description. Preserve source text and the standard tool interface.
+
+## [4.15.69] - 2026-12-24
+
+| 항목 | 4.15.68 | 4.15.69 |
+| --- | ---: | ---: |
+| 여러 사용자가 1시간 안에 같은 조회를 10번 할 때 법제처로 나가는 요청 | 10건 | **1건** |
+| 분당 상한에 이르렀을 때 요청 하나가 기다리는 시간(최대) | 10초 | **5초** |
+
+### Added
+
+- `LAW_RESPONSE_CACHE_MB`: 법제처 조회 응답을 압축해 1시간 두고, 인증키만 다른 같은 조회에 다시 쓴다. 기본은 끔이고 운영 서버는 64MB 다. 4.15.68 의 분당 1,000건 상한을 켜자 필요한 요청이 분당 1,070~1,220건이라 조회마다 10초를 기다리고 분당 94~245건은 보내지 못했다. 종전 결과 캐시는 500개뿐이라 분당 2,000건이 들어오는 서버에서는 금방 밀려났다. 0건·없음·인증 실패 응답은 두지 않고, 응답 안 링크에 든 인증키는 가린다. 법제처 접속이 막힌 동안에도 받아 둔 자료는 답한다
+- 1분 합계 로그에 받아 둔 응답을 사용한 수를 더한다
+
+### Changed
+
+- 분당 상한에 이르렀을 때 기다리는 시간을 최대 10초에서 5초로 줄인다. 상한을 계속 넘는 동안에는 길게 기다려도 보낼 수 있는 양이 같고 답만 늦어진다
+
+## [4.15.68] - 2026-12-24
+
+| 항목 | 4.15.67 | 4.15.68 |
+| --- | ---: | ---: |
+| 분당 5,000건이 몰릴 때 법제처로 나가는 요청(모의 시험, 가장 많은 60초) | 상한 없음 | **1,000건 이하** |
+
+### Added
+
+- `LAW_UPSTREAM_RPM`: 법제처(law.go.kr·easylaw.go.kr)로 나가는 HTTP 요청의 서버 전체 분당 상한. 기본은 끔이고 운영 서버는 1,000 이다. 종전 한도는 서버 키를 쓴 도구 호출만 제한해, 자체 키 호출과 도구 하나가 내는 여러 요청·재시도에는 상한이 없었다. 이제 키와 도구를 가리지 않고 나가는 요청마다 자리를 하나씩 쓰고, 1분에 고르게 나눠 보낸다. 자리가 없으면 최대 10초 차례를 기다리고, 그래도 없으면 보내지 않고 `[UPSTREAM_NO_DATA]` 로 답한다
+- 상한을 켠 서버는 1분마다 보낸 요청 수, 기다린 수, 보내지 않은 수를 로그에 한 줄 남긴다
+
+## [4.15.67] - 2026-12-24
+
+- Align seven directory tool definitions with actual searches and rule-based text checks. Remove unsupported directory filters.
+- Exclude discovery, local calls through execute_tool, and comparisons with complete current text from the shared source quota. Keep request limits and mixed comparisons metered.
+
+## [4.15.66] - 2026-12-24
+
+- Pause queries to a restricted law host when it returns an explicit IP denial in an HTTP 200 notice. After 60 seconds only one request may check recovery. Other callers receive a source-unavailable result during the pause.
+
+## [4.15.65] - 2026-12-24
+
+- Expose 106 named read-only operations on the OpenAI endpoint. Keep the standard 10-tool interface. Restrict nested options and keep local file paths and personal keys out of directory calls.
+- Exempt three local transformations from upstream quota, retry a one-second shared limit once with a bounded queue, and track quota usage. Preserve client and daily limits.
+- Give Claude a dedicated guide, per-call permission guidance and a visible disclaimer. Avoid unsupported case outcomes and deadlines in action plans.
 
 ## [4.15.64] - 2026-12-23
 

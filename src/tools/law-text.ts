@@ -2,6 +2,7 @@
  * get_law_text Tool - 법령 조문 조회
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { lawJoCode } from "../lib/law-jo.js"
@@ -18,6 +19,7 @@ import { flattenAddendum, normalizeDate } from "./applicable-law.js"
 
 import { MAX_RESPONSE_SIZE, truncateResponse } from "../lib/schemas.js"
 import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
+import { versionNote } from "../lib/mst-version.js"
 
 export const GetLawTextSchema = z.object({
   mst: z.string().optional().describe("법령일련번호 (MST)"),
@@ -137,7 +139,7 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
       // (#160: search_law 가 준 mst/lawId 그대로인데 efYd 에 오늘 날짜를 넣어 NOT_FOUND).
       const retryArg = input.mst ? `mst="${input.mst}"` : `lawId="${input.lawId || ""}"`
       const hint = input.efYd
-        ? `⚠️ efYd=${input.efYd} 에 시행 중이던 버전을 찾지 못했습니다 (그 법령의 최초 시행일보다 앞선 날짜이거나 연혁 조회가 실패했을 수 있습니다).\n→ 현행 본문: get_law_text(${retryArg}) 로 efYd 없이 재조회\n→ 시행예정본: search_law 가 안내한 efYd 를 그대로 사용\n→ 그 시점 적용 법령 판단: legal_analysis(mode="applicable_law")\nmst/lawId 자체는 유효할 수 있습니다.`
+        ? `⚠️ efYd=${input.efYd} 에 시행 중이던 버전을 찾지 못했습니다 (그 법령의 최초 시행일보다 앞선 날짜이거나 연혁 조회가 실패했을 수 있습니다).\n→ 현행 본문: get_law_text(${retryArg}) 로 efYd 없이 재조회\n→ 시행예정본: search_law 가 안내한 efYd 를 그대로 사용\n→ 그 시점 적용 법령 판단: ${toolHint("applicable_law", "")}\nmst/lawId 자체는 유효할 수 있습니다.`
         : `⚠️ 법제처 API가 해당 mst/lawId에 대해 데이터를 반환하지 않았습니다. search_law로 유효한 mst를 먼저 확인하세요.`
       return {
         content: [{
@@ -192,8 +194,8 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
       resultText += `⚠️ 시행예정 버전 (시행 ${input.efYd}, 조회기준일 ${today} 현재 미시행). 그 사이 다른 개정이 더 공포될 수 있음.\n`
     } else if (input.efYd) {
       resultText += `⚠️ 특정 시행일자(efYd=${input.efYd}) 버전 조회 — 현행 법령이 아닐 수 있음. 현행 기준 답변에는 법령ID로 efYd 없이 재조회할 것.\n`
-    } else if (effDate && String(effDate) > today) {
-      resultText += `⚠️ 시행 예정 버전 (조회기준일 ${today} 현재 미시행). 현재 효력 있는 조문과 다를 수 있음.\n`
+    } else if (versionNote(lawData, today)) {
+      resultText += versionNote(lawData, today)
     } else if (effDate) {
       resultText += `ℹ️ 조회기준일 ${today} — 위 시행일 버전 본문. 연혁 MST로 조회한 경우 과거 버전일 수 있으니, 개정 여부가 의심되면 search_law로 [현행] 법령ID를 재확인할 것.\n`
     }
@@ -272,7 +274,7 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
             errorMsg += `\n      get_law_text(lawId="${input.lawId}", jo="제${suggestJo}조")`
           }
           errorMsg += `\n\n   3. 키워드 검색:`
-          errorMsg += `\n      execute_tool(tool_name="search_all", params={query:"${lawName.replace(/\s+(시행령|시행규칙)/, '')}"})`
+          errorMsg += `\n      ${toolHint("search_all", `query:"${lawName.replace(/\s+(시행령|시행규칙)/, '')}"`)}`
         } else {
           errorMsg += `\n\n[NOT_FOUND] 조문을 찾을 수 없습니다. 다음을 시도해보세요:`
           errorMsg += `\n   - 전체 법령 조회 (jo 파라미터 생략)`
@@ -457,7 +459,7 @@ async function lawIdOfMst(apiClient: LawApiClient, mst: string, apiKey?: string)
   const key = `mstlawid:${mst}`
   const hit = lawCache.get<string>(key)
   if (hit) return hit
-  const head = JSON.parse(await apiClient.getLawText({ mst, jo: "000100", apiKey }))
+  const head = JSON.parse(await apiClient.getLawText({ mst, jo: "000100", headOnly: true, apiKey }))
   const id = head?.법령?.기본정보?.법령ID
   if (id) lawCache.set(key, String(id), 24 * 60 * 60 * 1000)
   return id ? String(id) : undefined

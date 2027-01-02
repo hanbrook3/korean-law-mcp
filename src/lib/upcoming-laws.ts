@@ -135,5 +135,6 @@ export function buildUpcomingNotes(
   if (hidden > 0) {
     lines.push(`🔜 …외 ${hidden}건 더 있음 (시행 임박순 ${MAX_UPCOMING_NOTES}건만 표시) — 전수는 법제처 eflaw(시행일자별 법령) 조회 필요`)
   }
+  lines.push("  ↳ 개정 전체가 그날 시행되는 것은 아닐 수 있음(부칙 제1조 단서). 그날 바뀌는 조·별표와 부칙: get_upcoming_changes")
   return lines.join("\n") + "\n"
 }

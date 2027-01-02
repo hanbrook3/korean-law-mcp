@@ -26,6 +26,12 @@ describe("parseUpcomingXml", () => {
 describe("buildUpcomingNotes", () => {
   const upcoming = parseUpcomingXml(EFLAW_XML)
 
+  it("그날 시행되는 조·별표가 일부일 수 있다고 알린다", () => {
+    const notes = buildUpcomingNotes([{ name: "x", lawId: "013792" }], upcoming)
+    expect(notes).toContain("개정 전체가 그날 시행되는 것은 아닐 수 있음")
+    expect(notes).toContain("get_upcoming_changes")
+  })
+
   it("법령ID가 같고 이름이 다르면 제명변경 예정으로 표기", () => {
     const notes = buildUpcomingNotes(
       [{ name: "데이터기반행정 활성화에 관한 법률", lawId: "013792" }],

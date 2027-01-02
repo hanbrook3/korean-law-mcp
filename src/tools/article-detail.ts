@@ -8,6 +8,7 @@ import { truncateResponse } from "../lib/schemas.js"
 import { formatJO } from "../lib/law-parser.js"
 import { lawJoCode } from "../lib/law-jo.js"
 import { cleanHtml, flattenContent, groupMokByReset, parseHangNumber } from "../lib/article-parser.js"
+import { versionNote } from "../lib/mst-version.js"
 import { formatToolError } from "../lib/errors.js"
 import { toArray } from "../lib/xml-parser.js"
 
@@ -68,6 +69,7 @@ export async function getArticleDetail(
     if (input.mok) locationLabel += ` ${input.mok}목`
 
     let resultText = `법령명: ${lawName}\n`
+    resultText += versionNote(lawData)
     resultText += `조회 위치: ${locationLabel}\n\n`
 
     // 조문 추출

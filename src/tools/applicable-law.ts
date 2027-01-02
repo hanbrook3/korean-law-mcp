@@ -15,6 +15,7 @@
  * 차별점: time_travel은 두 시점 diff. 이 도구는 "특정 시점의 적용 법령 버전 특정 + 경과규정".
  * 한계: 경과조치 '해석'은 하지 않음 — 발췌와 경고까지만 (해석은 사람/LLM 몫).
  */
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { truncateResponse, formatDateDot } from "../lib/schemas.js"
@@ -294,7 +295,7 @@ export async function applicableLaw(
     const upcoming = versions.filter(v => v.efYd && v.efYd > today)
     if (upcoming.length > 0) {
       const next = upcoming[upcoming.length - 1]  // versions는 시행일 내림차순 — 마지막이 최근접 미래
-      lines.push(`  ⚠️ 시행 예정 개정 ${upcoming.length}건 존재 — 최근접: 시행 ${fmtYmd(next.efYd)} (제${next.ancNo}호, ${next.rrCls || "개정"}). 기준일 판단에는 영향 없으나, 현행 인용이나 향후 절차 관련 서면에는 개정 내용 확인 필수: get_law_text(mst="${next.mst}")`)
+      lines.push(`  ⚠️ 시행 예정 개정 ${upcoming.length}건 존재 — 최근접: 시행 ${fmtYmd(next.efYd)} (제${next.ancNo}호, ${next.rrCls || "개정"}). 기준일 판단에는 영향 없으나, 현행 인용이나 향후 절차 관련 서면에는 개정 내용 확인 필수: get_law_text(mst="${next.mst}", efYd="${next.efYd}")`)
     }
 
     // 부칙(4단계)은 현행 전문에서 읽는다. 조문 조회와 겹치게 지금 출발시킨다(종전엔 조문 비교가 끝난 뒤에야 받아 약 0.4초 직렬).
@@ -342,7 +343,7 @@ export async function applicableLaw(
             lines.push(`▶ 현행과 비교: ✅ 동일 (기준일 이후 이 조문은 개정되지 않음)`)
           } else {
             lines.push(`▶ 현행과 비교: △ 변경됨 — 현행 본문과 다릅니다. 인용 시 반드시 기준일 버전을 사용하세요.`)
-            lines.push(`  상세 diff: legal_research(task="amendment_track", query="${lawName}", scenario="time_travel", fromDate="${date}", toDate="${today}")`)
+            lines.push(`  상세 diff: ${toolHint("chain_amendment_track", `query="${lawName}", scenario="time_travel", fromDate="${date}", toDate="${today}"`)}`)
           }
         } else {
           lines.push(`▶ 현행과 비교: 비교 불가 (한쪽 본문 조회 실패)`)

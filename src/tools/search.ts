@@ -2,8 +2,9 @@
  * search_law Tool - 법령 검색
  */
 
+import { toolHint } from "../lib/tool-hint.js"
 import { z } from "zod"
-import type { LawApiClient } from "../lib/api-client.js"
+import { lawSearchTerm, type LawApiClient } from "../lib/api-client.js"
 import { lawCache } from "../lib/cache.js"
 import { formatDateDot, truncateResponse } from "../lib/schemas.js"
 import { formatToolError } from "../lib/errors.js"
@@ -56,9 +57,10 @@ export async function searchLaw(
     // 시행예정 보조검색은 주 검색과 독립이라 같이 출발시킨다. 종전엔 주 검색이 끝난 뒤에야
     // 시작해 캐시 미스마다 왕복 1회가 더 붙었다(2026-09-23 리뷰 A3). 0건 폴백에도 이 약속을
     // 넘겨 같은 eflaw 검색을 두 번 치지 않는다. catch 는 주 검색이 먼저 실패할 때 미처리 거부 방지용.
+    const current = apiClient.searchLaw(input.query, input.apiKey, upstreamDisplay, "law", undefined, input.page)
     const upcomingForQuery = fetchUpcomingLaws(apiClient, input.query, input.apiKey)
     upcomingForQuery.catch(() => {})
-    let xmlText = await apiClient.searchLaw(input.query, input.apiKey, upstreamDisplay, "law", undefined, input.page)
+    let xmlText = await current
     let laws = parseLawsXml(xmlText)
     let usedQuery = input.query
 
@@ -66,8 +68,11 @@ export async function searchLaw(
     if (laws.length === 0) {
       // LexDiff 원본 정규식의 공백 백트래킹 회피 (api-client.searchLaw 와 같은 이유, 리뷰 C3)
       const { expanded } = expandLawQuery(input.query.replace(/\s+/gu, " "))
+      const searched = new Set((input.page ?? 1) === 1 ? [lawSearchTerm(input.query)] : [])
       for (const expandedQuery of expanded) {
-        if (expandedQuery === input.query) continue
+        const term = lawSearchTerm(expandedQuery)
+        if (expandedQuery === input.query || searched.has(term)) continue
+        searched.add(term)
         const candidateXml = await apiClient.searchLaw(expandedQuery, input.apiKey, upstreamDisplay)
         const candidates = parseLawsXml(candidateXml)
         // 확장쿼리와 무관한 목록(법제처가 쿼리 무시)은 버리고 다음 확장쿼리 시도
@@ -136,12 +141,12 @@ export async function searchLaw(
       if (former && renamedTo) {
         primary = renamedTo
         resultText += `📛 「${former.matchedName}」은(는) 옛 법령명입니다 — 제명이 바뀌어 현행은 「${renamedTo.name}」(법령ID ${renamedTo.lawId}, MST ${renamedTo.mst})입니다. ` +
-          `옛 이름 시절 조문은 legal_analysis(mode="applicable_law", lawName, date), 별표는 get_annexes(date)로 봅니다.\n`
+          `옛 이름 시절 조문은 ${toolHint("applicable_law", "lawName, date")}, 별표는 get_annexes(date)로 봅니다.\n`
       } else if (former?.abolished) {
         const a = former.abolished
         primary = undefined
         resultText += `[폐지] 「${a.name}」은 폐지된 법령입니다. ${a.revisionType}, 최종 시행 ${formatDateDot(a.effDate)} (MST ${a.mst}). 위 부분매칭은 다른 법령입니다.\n` +
-          `과거 조문은 legal_analysis(mode="applicable_law", lawName="${a.name}", date="YYYY-MM-DD")로 확인하세요.\n`
+          `과거 조문은 ${toolHint("applicable_law", `lawName="${a.name}", date="YYYY-MM-DD"`)}로 확인하세요.\n`
       } else {
         resultText += `⚠️ 정확매칭 없음 — 법제처 API의 부분 LIKE 검색 특성상 위 결과는 법령명에 "${input.query}"가 포함된 모든 법령입니다. 의도한 법령이 없으면 정식 법령명으로 재검색하세요.\n`
       }

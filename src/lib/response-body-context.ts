@@ -1,11 +1,17 @@
 /** Keep fetch's total deadline and caller cancellation active during bounded body reads. */
 import { combineAbortSignals, runWithRequestContext } from "./session-state.js"
 
-const contexts = new WeakMap<Response, { signal?: AbortSignal; deadlineAt: number }>()
+type OnBody = (body?: Uint8Array) => void
+const contexts = new WeakMap<Response, { signal?: AbortSignal; deadlineAt: number; onBody?: OnBody }>()
 
-export function bindResponseContext(response: Response, signal: AbortSignal | undefined, deadlineAt: number): Response {
-  contexts.set(response, { signal, deadlineAt })
+/** A missing body releases waiters after an interrupted or partial read. */
+export function bindResponseContext(response: Response, signal: AbortSignal | undefined, deadlineAt: number, onBody?: OnBody): Response {
+  contexts.set(response, { signal, deadlineAt, onBody })
   return response
+}
+
+export function noteBodyRead(response: Response, body?: Uint8Array): void {
+  contexts.get(response)?.onBody?.(body)
 }
 
 export async function withResponseContext<T>(response: Response, work: () => Promise<T>): Promise<T> {

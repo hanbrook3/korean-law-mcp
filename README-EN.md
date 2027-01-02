@@ -1,5 +1,7 @@
 # Korean Law MCP
 
+> **Scope** This tool provides general information about Korean law. Search results and citation checks are not professional legal advice. For advice about a specific case, check the original sources and consult a qualified lawyer.
+
 **42 APIs compressed into 10 tools.** Search and retrieve Korean statutes, precedents, administrative rules, ordinances, treaties and legal interpretations (including the National Tax Service) from your AI assistant or terminal, and **check the legal citations in AI answers against the original text**.
 
 [![npm version](https://img.shields.io/npm/v/korean-law-mcp.svg)](https://www.npmjs.com/package/korean-law-mcp)
@@ -26,17 +28,18 @@ MCP server and CLI for Korea's official legal database (법제처 Open API). Wor
 
 - ⚖️ **Straight from the official source**: statutes, precedents, administrative rules, ordinances, treaties and interpretations, with **23 decision domains**, all fetched from 법제처. Past versions of a law and the successors of repealed statutes are covered too.
 - ✅ **Citation check for AI answers**: verifies that the articles and case numbers in an answer exist and that their titles match the 법제처 database. [Actual output](#verification-and-analysis)
+- 🧩 **Listed in the official ChatGPT plugin directory**: install **Korean Law** from the Plugins menu in ChatGPT and use it without a server URL or API key. [How to use it](#chatgpt-plugin)
 - 📈 **About 1.65 million requests a day on the hosted server**: `mcp.gomdori.app` (all five MCP servers combined, measured over 9 days from 2026-11-02 to 11-10, connection requests included). Korean Law MCP accounts for about 85% (October 2026 sample).
 
 If this saves you time, a GitHub ⭐ helps others find it.
 
-[![Korean Law MCP: watch the demo](./docs/video-intro.jpg)](https://youtu.be/gmkuOqIV3dc)
+[![Korean Law MCP: watch the demo](./docs/video-intro.jpg)](https://www.youtube.com/watch?v=gmkuOqIV3dc&list=PLZ5V5-sP3E6Q)
 
 <sub>▶ Click to play on YouTube. Narration is in Korean.</sub>
 
 | Connect to Claude | Connect to ChatGPT |
 |:---:|:---:|
-| [![Connect to Claude](./docs/video-claude.jpg)](https://youtu.be/KaUKLOH7290) | [![Connect to ChatGPT](./docs/video-gpt.jpg)](https://youtu.be/-qMk-ajW-GQ) |
+| [![Connect to Claude](./docs/video-claude.jpg)](https://www.youtube.com/watch?v=KaUKLOH7290&list=PLZ5V5-sP3E6Q) | [![Connect to ChatGPT](./docs/video-gpt.jpg)](https://www.youtube.com/watch?v=-qMk-ajW-GQ&list=PLZ5V5-sP3E6Q) |
 
 **Contents**: [Quick Start](#quick-start) · [Usage Examples](#usage-examples) · [Tool Structure](#tool-structure-10-tools) · [Hosted server](#hosted-server) · [Recent updates](#recent-updates) · [FAQ](#faq) · [Documentation](#documentation)
 
@@ -51,7 +54,8 @@ Listed on the official MCP Registry: [`io.github.chrisryugj/korean-law-mcp`](htt
 | Claude.ai on the web | Add `https://mcp.gomdori.app/law?oc=YOUR_KEY` as a connector ([Option 2](#option-2-claudeai-on-the-web-no-install)) | None |
 | Claude Code | Two plugin commands ([Option 1](#option-1-claude-code-plugin-easiest)) | None |
 | VS Code, Cursor | Buttons below | None |
-| ChatGPT | Plugins › Add › Custom MCP server ([Option 3](#option-3-desktop-apps-remote-server-no-install), [video](https://youtu.be/-qMk-ajW-GQ)) | None |
+| ChatGPT | Install **Korean Law** from the plugin directory ([how to use it](#chatgpt-plugin)) | None |
+| ChatGPT with your own API key | Plugins › Add › Custom MCP server ([Option 3](#option-3-desktop-apps-remote-server-no-install), [video](https://youtu.be/-qMk-ajW-GQ)) | None |
 | Claude Desktop, Windsurf, Zed, Continue | Add the URL to the config file ([Option 3](#option-3-desktop-apps-remote-server-no-install)) | Node.js for Claude Desktop only |
 | Your own machine (no hosted server) | `npx korean-law-mcp setup` ([Option 4](#option-4-local-install)) | Node.js 20.19+ |
 | Terminal | `korean-law "민법 제1조"` ([Option 5](#option-5-cli)) | Node.js 20.19+ |
@@ -59,6 +63,23 @@ Listed on the official MCP Registry: [`io.github.chrisryugj/korean-law-mcp`](htt
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_korean--law-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=korean-law&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.gomdori.app%2Flaw%22%7D) [![Install in Cursor](https://img.shields.io/badge/Cursor-Install_korean--law-000000?style=flat-square&logo=cursor&logoColor=white)](https://cursor.com/en/install-mcp?name=korean-law&config=eyJ1cmwiOiJodHRwczovL21jcC5nb21kb3JpLmFwcC9sYXcifQ%3D%3D)
 
 <sub>The VS Code and Cursor buttons connect without a key on a shared quota. Add `?oc=YOUR_KEY` to the URL to use your own.</sub>
+
+### ChatGPT plugin
+
+The server is listed in the ChatGPT plugin directory as **Korean Law**. You don't enter a server URL or an API key; lookups run on a shared quota.
+
+1. Open **Plugins** in the ChatGPT sidebar (web, desktop or mobile), or go to [chatgpt.com/plugins](https://chatgpt.com/plugins).
+2. Search for **Korean Law**, select it and choose **Install plugin**.
+3. In a chat, type `@Korean Law`, pick the plugin and ask. You can also pick it from **+** or **Plugins** in the message box.
+
+| Task | Example question |
+|---|---|
+| Read a current article | `@Korean Law Show me the current text of 근로기준법 제74조` |
+| Read an article as of a past date | `@Korean Law What did 도로교통법 제44조 say on 10 May 2023?` |
+| Check whether a precedent still stands | `@Korean Law Is 대법원 2007다27670 still good law? List later decisions that cite it` |
+| Check citations in an answer | `@Korean Law Check whether the statutes cited in this answer exist` |
+
+Remove names, phone numbers and other personal data from any text you submit for checking. Whether you can install the plugin depends on your plan, region and workspace settings ([OpenAI help](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)). If you can't, or if you want lookups to count against your own API key, connect the custom MCP server described under [Option 3](#option-3-desktop-apps-remote-server-no-install).
 
 ### Step 0: Get an API key (free, 1 minute)
 
@@ -75,7 +96,7 @@ Run these two commands in [Claude Code](https://claude.com/claude-code). The plu
 /plugin install korean-law@korean-law-marketplace
 ```
 
-Then ask in natural language (`"근로기준법 제74조 알려줘"`, `"민법 제750조 판례 검증해줘"`) and the `korean-law` tools are called automatically. Update with `/plugin marketplace update korean-law-marketplace`.
+Try asking for Article 74 of the Labor Standards Act. At each permission prompt, review the tool name and the data it will send. Approve only the call needed for your request. Update with `/plugin marketplace update korean-law-marketplace`.
 
 > The plugin connects to `https://mcp.gomdori.app/law`. To run locally with your own key, see [Option 4](#option-4-local-install).
 
@@ -108,8 +129,8 @@ Requires a Claude Pro/Max/Team/Enterprise plan (Free allows only one connector).
    https://mcp.gomdori.app/law?oc=honggildong
    ```
 
-3. **Add** → open the connector's **Configure** and set every tool to **Always allow** (important: no approval prompt each time)
-4. Ask "근로기준법 제74조 알려줘" in a chat
+3. Select **Add**, then ask for Article 74 of the Labor Standards Act in a chat.
+4. At each permission prompt, check the query and article number. This example uses `search_law` to find the statute and `get_law_text` to read the article. Decline unrelated calls.
 
 > To change the connector URL, delete it and add it again. No profile selection needed (10 tools cover all 42 APIs); an existing `?profile=lite&oc=...` URL keeps working.
 
@@ -152,7 +173,7 @@ Add the URL to the app's config file and restart the app.
 
 > If other MCP servers are already configured, add only the `"korean-law": { ... }` entry inside `"mcpServers"`.
 
-**ChatGPT**: in the left sidebar open "Plugins" › "Add" › "Create custom MCP server", set the URL to `https://mcp.gomdori.app/law?oc=YOUR_KEY` and authentication to "No authentication". [Connection video](https://youtu.be/-qMk-ajW-GQ) (in Korean)
+**ChatGPT with your own API key**: in the left sidebar open "Plugins" › "Add" › "Create custom MCP server", set the URL to `https://mcp.gomdori.app/law?oc=YOUR_KEY` and authentication to "No authentication". [Connection video](https://youtu.be/-qMk-ajW-GQ) (in Korean)
 
 ### Option 4: Local install
 
@@ -265,7 +286,7 @@ Every result ends with suggested follow-up queries.
 | `impact_map` | "민법 제103조 인용한 판례" | Reverse search across precedents, constitutional decisions, interpretations, admin appeals and ordinances + forward citations + a mermaid graph |
 | `amendment_table` | Paste the proposed article text | Amendment comparison table (신·구조문대비표): the current text is fetched and compared, changes underlined, unchanged runs `----`, `(생  략)`, `<신  설>`; local runs save a Hangul (.hwpx) file |
 | `time_travel` | "개인정보보호법 2020-01-01 vs 2025-11-01" | Article-level diff between two points in time: added (+) / removed (-) / changed (△). With only `date`, compares the versions before and after the amendment that took effect that day |
-| `action_plan` | "전세금 못 받았어" | Five steps: situation → rights and remedies → where and by when to file → documents and forms → pitfalls |
+| `action_plan` | "전세금 못 받았어" | General information on common issues, remedies, agencies and deadlines, forms, and precautions |
 | `ordinance_radar` | "광진구 주차장 조례" | Extracts the parent statutes from the ordinance's Article 1 (Purpose), compares their current enforcement dates with the ordinance's, and flags ones to review |
 
 Actual `verify_citations` output:
@@ -363,10 +384,20 @@ Full tool reference: [docs/API.md](docs/API.md).
 
 ## Recent updates
 
-Current version **v4.15.64**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
+Current version **v4.15.74**. All numbers come from the measurements recorded in the [CHANGELOG](CHANGELOG.md).
 
 | Version | What changed | Measured change |
 |---------|--------------|-----------------|
+| 4.15.74 | Declare DRF response types and timestamp each attempt. | Request at most 100 history rows per page. |
+| 4.15.73 | Check agency dates and parameters before dispatch. | Current IDs and date-only change lookups remain valid. |
+| 4.15.72 | Share concurrent reads and protect queued cloud calls. | Unchanged upstream ceiling, cancelled slots reclaimed |
+| 4.15.71 | Allow ordinary calls to wait through a directory burst. | Shared queue up to 16 requests, up to 3 seconds |
+| 4.15.70 | Hold upcoming shared tokens for queued directory calls and show direct tool names in follow-ups. | Up to 10 calls for up to 2 seconds |
+| 4.15.69 | **Reuse source responses for one hour for identical lookups.** Fewer requests reach the public source, and kept data stays available while access is blocked. | 10 identical lookups: 10 requests → 1 |
+| 4.15.68 | **Limit all requests sent to the public source per minute, server-wide.** Own-key calls and retries count too; extra requests wait their turn. | No limit → 1,000 per minute |
+| 4.15.67 | Exclude discovery and comparisons with supplied text from the source quota. | Clarify seven public tool definitions |
+| 4.15.66 | Pause requests when the public source explicitly restricts access. | One recovery probe after 60 seconds |
+| 4.15.65 | The OpenAI endpoint now offers ordinance comparisons, amendment tables and document review. | Hosted tools 28 → 106 |
 | 4.15.64 | When a search limited to a date range (precedents, tax tribunal, customs interpretations, treaties) finds nothing, the reply names the range and says how to search again without it. | Search tools that mention the date range: **0 → 4 of 4** |
 | 4.15.63 | When the source restricts access and returns a notice page instead of data, tools report a failed lookup (`[UPSTREAM_NO_DATA]`) instead of "not found". While the source cannot be reached, calls answer at once instead of waiting more than 40 seconds each. | 29 lookups given the notice page, reported as "not found": **27 → 0** · third call while the source is unreachable: **45.0 s → 0.0 s** |
 | 4.15.62 | Searches whose keywords contain a middle dot (·) now find ordinances, precedents, interpretations, committee decisions, annexes, terms and treaties (the source returns zero rows for that character, which was reported as "not found"). `verify_citations` checks cited ordinances and administrative rules (훈령·예규·고시) against their text, and cited annexes and forms against the annex list of the law. Long law names are no longer cut at the front. | 13 tool calls with a middle dot, answered "not found": **12 → 1** · Article 1 of 40 real ordinances: ✗ 31, ⚠ 9 → **✓ 40** · `「name」 제1조` for all 5,655 laws in force, resolved to the right law: **4,633 → 5,655** · 13 annex citations in the answer key: unread → **✓ 10, ⚠ 3** |
@@ -413,7 +444,7 @@ This project wraps that entire legal system into **10 tools** that any AI assist
 ## FAQ
 
 **How do I search Korean statutes and court precedents from Claude or ChatGPT?**
-Connect this MCP server. In Claude.ai, add `https://mcp.gomdori.app/law?oc=YOUR_KEY` as a custom connector. For other apps see the table in [Quick Start](#quick-start); for ChatGPT see the [connection video](https://youtu.be/-qMk-ajW-GQ) (in Korean).
+In ChatGPT, [install Korean Law](#chatgpt-plugin) from the plugin directory. In Claude.ai, add `https://mcp.gomdori.app/law?oc=YOUR_KEY` as a custom connector. For other apps see the table in [Quick Start](#quick-start).
 
 **Is it free?**
 Yes. The code is MIT-licensed, and the 법제처 Open API key it needs is free ([Step 0](#step-0-get-an-api-key-free-1-minute)).

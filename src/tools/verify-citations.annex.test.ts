@@ -96,7 +96,7 @@ function fakeClient() {
       const hits = Object.entries(LAWS).filter(([name]) => name === query.replace(/\s+/g, " ").trim())
       return `<LawSearch><totalCnt>${hits.length}</totalCnt>${hits.map(([n, l]) => row(n, l)).join("")}</LawSearch>`
     },
-    getLawText: async ({ mst, jo }: { mst: string; jo?: string }) => {
+    getLawText: async ({ lawId, mst = lawId!, jo }: { mst?: string; lawId?: string; jo?: string }) => {
       const law = Object.values(LAWS).find((l) => l.mst === mst)!
       if (!jo) calls.full++
       calls.order.push(jo ? "조" : "목록")

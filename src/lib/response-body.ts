@@ -1,7 +1,7 @@
 /** Bounded, cancellable readers for upstream Fetch responses. */
 
 import { getRequestSignal, requestCancelledError, requestContext, throwIfRequestCancelled } from "./session-state.js"
-import { withResponseContext } from "./response-body-context.js"
+import { noteBodyRead, withResponseContext } from "./response-body-context.js"
 
 function contentLength(response: Response): number | undefined {
   const raw = response.headers.get("content-length")
@@ -84,11 +84,17 @@ async function readChunk(
  * budgets.  `Response.text()` and `arrayBuffer()` provide no size hook, so
  * using a reader is what lets cancellation and limits stop work in flight.
  */
-export async function readResponseBytes(response: Response): Promise<Uint8Array> {
-  return withResponseContext(response, () => readBoundedResponseBytes(response))
+export async function readResponseBytes(response: Response, maxBytes?: number): Promise<Uint8Array> {
+  let bytes: Uint8Array | undefined
+  try {
+    bytes = await withResponseContext(response, () => readBoundedResponseBytes(response, maxBytes))
+    return bytes
+  } finally {
+    noteBodyRead(response, bytes)
+  }
 }
 
-async function readBoundedResponseBytes(response: Response): Promise<Uint8Array> {
+async function readBoundedResponseBytes(response: Response, maxBytes?: number): Promise<Uint8Array> {
   try {
     throwIfRequestCancelled()
   } catch (error) {
@@ -99,7 +105,7 @@ async function readBoundedResponseBytes(response: Response): Promise<Uint8Array>
   const declaredSize = contentLength(response)
   if (budget && declaredSize !== undefined) {
     try {
-      budget.ensureResponseBodySize(declaredSize)
+      budget.ensureResponseBodySize(declaredSize, maxBytes)
     } catch (error) {
       abandonBody(response)
       throw error
@@ -120,7 +126,7 @@ async function readBoundedResponseBytes(response: Response): Promise<Uint8Array>
       length += value.byteLength
       if (budget) {
         try {
-          budget.ensureResponseBodySize(length)
+          budget.ensureResponseBodySize(length, maxBytes)
           budget.consumeUpstreamBody(value.byteLength)
         } catch (error) {
           abandonReader(reader)
@@ -160,6 +166,7 @@ export async function readBodyPrefix(
   response: Response,
   maxBytes: number,
 ): Promise<{ text: string; complete: boolean }> {
+  noteBodyRead(response)
   throwIfRequestCancelled()
   if (!response.body) return { text: "", complete: true }
 
@@ -188,7 +195,7 @@ export async function readBodyPrefix(
   return { text: new TextDecoder().decode(bytes), complete }
 }
 
-export async function readResponseArrayBuffer(response: Response): Promise<ArrayBuffer> {
-  const bytes = await readResponseBytes(response)
+export async function readResponseArrayBuffer(response: Response, maxBytes?: number): Promise<ArrayBuffer> {
+  const bytes = await readResponseBytes(response, maxBytes)
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 }

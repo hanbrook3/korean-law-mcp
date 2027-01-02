@@ -185,7 +185,7 @@ describe("applicableLaw — 분리시행 슬라이스 보존 + 시행 예정 개
     // ② 시행 예정 개정 경고 + 후속 조회 유도
     expect(text).toContain("시행 예정 개정")
     expect(text).toContain("제21857호")
-    expect(text).toContain('get_law_text(mst="288579")')
+    expect(text).toContain('get_law_text(mst="288579", efYd="20990102")')
   })
 
   it("시행 예정 개정이 없으면 경고를 내지 않는다", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest"
-import { findMissingUnits, parseLawAnnexUnits, pickAnnexUnit } from "./annex-canonical.js"
+import { fetchLawAnnexUnits, findMissingUnits, parseLawAnnexUnits, pickAnnexUnit } from "./annex-canonical.js"
 
 // #77 실증 응답 축소판: 각급 법원의 설치와 관할구역에 관한 법률 (MST 284429)
 const FIXTURE = JSON.stringify({
@@ -102,5 +102,22 @@ describe("pickAnnexUnit — 후보 선택", () => {
     expect(pickAnnexUnit(mixed, { code6: "000400" })?.hwpLink).toBe("/table")
     expect(pickAnnexUnit(mixed, { code6: "000400", knd: "2" })?.hwpLink).toBe("/form")
     expect(pickAnnexUnit(mixed, { code6: "000400", kind: "서식" })?.hwpLink).toBe("/form")
+  })
+})
+
+describe("fetchLawAnnexUnits: MST 만 주면 그 공포본의 시행일 판 별표를 쓴다", () => {
+  const doc = (link: string) => JSON.stringify({ 법령: { 기본정보: { 시행일자: "20270101" }, 별표: { 별표단위: { 별표번호: "0004", 별표구분: "별표", 별표제목: "표", 별표서식파일링크: link } } } })
+  const run = async (mst: string, eflaw: () => string) => {
+    const calls: any[] = []
+    const client = { fetchApi: async (p: any) => { calls.push(p); return p.target === "law" ? doc("/시행전") : eflaw() } } as any
+    return { units: await fetchLawAnnexUnits(client, mst), calls }
+  }
+  it("시행 전 개정까지 합친 별표 파일 대신 그날의 파일을 고른다", async () => {
+    const { units, calls } = await run("t-1", () => doc("/지금"))
+    expect(units[0].hwpLink).toBe("/지금")
+    expect(calls[1]).toMatchObject({ target: "eflaw", extraParams: { MST: "t-1", efYd: "20270101" } })
+  })
+  it("시행일 판에 글이 없으면 공포본 별표를 쓴다", async () => {
+    expect((await run("t-2", () => "{}")).units[0].hwpLink).toBe("/시행전")
   })
 })
