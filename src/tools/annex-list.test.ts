@@ -45,6 +45,16 @@ describe("collectAnnexList 페이지네이션", () => {
     expect(r.truncated).toBe(false)
   })
 
+  it("이름에 섞인 화면 표시용 태그를 떼고 본디 꺾쇠는 남긴다", async () => {
+    const tag = '<strong class="tbl_tx_type">에너지절약</strong>'
+    const client = { getAnnexes: async () => JSON.stringify({ admRulBylSearch: { totalCnt: "1", admrulbyl: {
+      별표번호: "000100", 별표명: `${tag} 기준 <개정 2026.1.1>`, 관련행정규칙명: `건축물의 ${tag}설계기준`,
+    } } }) } as unknown as LawApiClient
+    const [a] = (await collectAnnexList(client, { lawName: "건축물의 에너지절약설계기준" })).list
+    expect(a.관련행정규칙명).toBe("건축물의 에너지절약설계기준")
+    expect(a.별표명).toBe("에너지절약 기준 <개정 2026.1.1>")
+  })
+
   it("첫 페이지로 충분하면 더 부르지 않는다", async () => {
     const { client, pages } = pagingStub(40)
     expect((await collectAnnexList(client, { lawName: "X" })).list).toHaveLength(40)

@@ -51,7 +51,7 @@ export async function fetchCurrentArticle(
   apiKey?: string,
 ): Promise<string | null> {
   const code = buildJO(jo)
-  const json = JSON.parse(await apiClient.getLawText({ mst: law.mst, lawId: law.lawId, jo: code, apiKey }))
+  const json = JSON.parse(await apiClient.getLawText({ ...(law.lawId ? { lawId: law.lawId } : { mst: law.mst }), jo: code, apiKey }))
   const raw = json?.법령?.조문?.조문단위
   const units: RawArticle[] = raw ? (Array.isArray(raw) ? raw : [raw]) : []
   // 업스트림이 JO 를 무시하고 다른 조(법령 전체)를 주는 일이 있다(law-text.ts) — 번호까지 맞는 조만 현행으로 쓴다

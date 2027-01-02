@@ -14,6 +14,8 @@
 
 import type { LawApiClient } from "./api-client.js"
 import { lawCache } from "./cache.js"
+import { knownEffectiveDate, rememberEffectiveDate } from "./mst-version.js"
+import { UpstreamRecordMissingError } from "./upstream-miss.js"
 
 export interface LawAnnexUnit {
   /** 별표번호(4) + 가지번호(2) — licbyl 별표번호와 같은 6자리 코드 */
@@ -117,14 +119,24 @@ export async function fetchLawAnnexUnits(
   const cacheKey = `annexunits:${mst}:${efYd || "law"}`
   const cached = lawCache.get<LawAnnexUnit[]>(cacheKey)
   if (cached) return cached
-  const text = await apiClient.fetchApi({
+  const load = async (ef?: string) => apiClient.fetchApi({
     endpoint: "lawService.do",
-    target: efYd ? "eflaw" : "law",
+    target: ef ? "eflaw" : "law",
     type: "JSON",
-    extraParams: efYd ? { MST: mst, efYd } : { MST: mst },
+    extraParams: ef ? { MST: mst, efYd: ef } : { MST: mst },
     apiKey,
   })
-  const units = parseLawAnnexUnits(text)
+  let units: LawAnnexUnit[]
+  if (efYd) {
+    units = parseLawAnnexUnits(await load(efYd))
+  } else {
+    // MST 만 주면 시행 전 개정까지 합친 별표가 온다(mst-version.ts). 그 공포본의 시행일 판을 받고, 못 받으면 공포본 것을 쓴다
+    const known = knownEffectiveDate(mst)
+    const merged = known ? undefined : await load()
+    const ef = known ?? rememberEffectiveDate(mst, merged!)
+    units = ef ? await load(ef).then(parseLawAnnexUnits, error => { if (error instanceof UpstreamRecordMissingError) return []; throw error }) : []
+    if (units.length === 0) units = parseLawAnnexUnits(merged ?? await load())
+  }
   if (units.length > 0) lawCache.set(cacheKey, units, ANNEX_UNITS_TTL_MS)
   return units
 }

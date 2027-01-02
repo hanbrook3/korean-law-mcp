@@ -59,7 +59,7 @@ describe("amendment_table", () => {
     const r = await amendmentTable(api, AmendmentTableSchema.parse({ lawName: "건축법", amendments: [{ text: NEW_22 }] }))
     const text = r.content[0].text
     expect(r.isError).toBeFalsy()
-    expect(api.calls).toEqual(["search:건축법", "law:273437:002200"])
+    expect(api.calls).toEqual(["search:건축법", "law:001823:002200"])
     expect(text).toContain("### 건축법 일부개정법률안 신･구조문대비표")
     expect(text).toContain("| 제22조(건축물의 사용승인) ① 건축주는 **공사완료도서**를 첨부하여 신청하여야 한다. | 제22조(건축물의 사용승인) ① ---- **서류**---------------. |")
     expect(text).toContain("| ② (생  략) | ② (현행과 같음) |")

@@ -295,7 +295,7 @@ export async function applicableLaw(
     const upcoming = versions.filter(v => v.efYd && v.efYd > today)
     if (upcoming.length > 0) {
       const next = upcoming[upcoming.length - 1]  // versions는 시행일 내림차순 — 마지막이 최근접 미래
-      lines.push(`  ⚠️ 시행 예정 개정 ${upcoming.length}건 존재 — 최근접: 시행 ${fmtYmd(next.efYd)} (제${next.ancNo}호, ${next.rrCls || "개정"}). 기준일 판단에는 영향 없으나, 현행 인용이나 향후 절차 관련 서면에는 개정 내용 확인 필수: get_law_text(mst="${next.mst}")`)
+      lines.push(`  ⚠️ 시행 예정 개정 ${upcoming.length}건 존재 — 최근접: 시행 ${fmtYmd(next.efYd)} (제${next.ancNo}호, ${next.rrCls || "개정"}). 기준일 판단에는 영향 없으나, 현행 인용이나 향후 절차 관련 서면에는 개정 내용 확인 필수: get_law_text(mst="${next.mst}", efYd="${next.efYd}")`)
     }
 
     // 부칙(4단계)은 현행 전문에서 읽는다. 조문 조회와 겹치게 지금 출발시킨다(종전엔 조문 비교가 끝난 뒤에야 받아 약 0.4초 직렬).

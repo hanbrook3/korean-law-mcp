@@ -80,9 +80,9 @@ export function extractPenaltyArticles(lawJson: unknown): { text: string; labels
   return { text, labels }
 }
 
-async function fetchLawJson(ctx: ScenarioContext, mst: string): Promise<{ json: unknown } | { error: string }> {
+async function fetchLawJson(ctx: ScenarioContext, law: { mst: string; lawId?: string }): Promise<{ json: unknown } | { error: string }> {
   try {
-    return { json: JSON.parse(await ctx.apiClient.getLawText({ mst, apiKey: ctx.apiKey })) }
+    return { json: JSON.parse(await ctx.apiClient.getLawText({ ...(law.lawId ? { lawId: law.lawId } : { mst: law.mst }), apiKey: ctx.apiKey })) }
   } catch (e) {
     return { error: `오류: ${e instanceof Error ? e.message : String(e)}` }
   }
@@ -110,7 +110,7 @@ export async function runPenaltyScenario(ctx: ScenarioContext): Promise<Scenario
       display: 5,
       apiKey: ctx.apiKey,
     }),
-    fetchLawJson(ctx, mst),
+    fetchLawJson(ctx, { mst, lawId }),
   ])
 
   pushResultSection(sections, "별표 (행정처분/과태료 기준표)", annexR)

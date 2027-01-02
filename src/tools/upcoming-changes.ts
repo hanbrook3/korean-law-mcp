@@ -7,6 +7,7 @@ import { z } from "zod"
 import type { LawApiClient } from "../lib/api-client.js"
 import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
 import { fetchUpcomingLaws } from "../lib/upcoming-laws.js"
+import { annexChanges, effectiveClause } from "../lib/upcoming-diff.js"
 import { sameLawName } from "../lib/law-lineage.js"
 import { cleanHtml } from "../lib/article-parser.js"
 import { toArray } from "../lib/xml-parser.js"
@@ -70,9 +71,15 @@ export async function getUpcomingChanges(apiClient: LawApiClient, input: GetUpco
     }
     const target = input.efYd?.replace(/\D/g, "") || dates[0]
     const owner = upcoming.find(u => u.effDates.includes(target)) ?? upcoming[0]
-    const out: string[] = [`${name} 시행예정 개정 (오늘 시행본 ${fmt(todayEf)})`]
-    for (const u of upcoming) out.push(`- 시행 ${u.effDates.map(fmt).join(", ")} · ${u.revisionType || "개정"} (공포 ${fmt(u.promDate)}${u.promNo ? ` 제${u.promNo}호` : ""}, MST ${u.mst})`)
     const next = JSON.parse(await apiClient.getLawText({ mst: owner.mst, efYd: target, apiKey: input.apiKey }))
+    const out: string[] = [`${name} 시행예정 개정 (오늘 시행본 ${fmt(todayEf)})`]
+    for (const u of upcoming) {
+      // 목록의 날짜만 보면 개정 전체가 그날 시행되는 것처럼 읽힌다. 부칙의 시행일 조항을 원문으로 붙인다
+      const clause = effectiveClause(next, u.promNo)
+      out.push(`- 시행 ${u.effDates.map(fmt).join(", ")} · ${u.revisionType || "개정"} (공포 ${fmt(u.promDate)}${u.promNo ? ` 제${u.promNo}호` : ""}, MST ${u.mst})`)
+      if (clause) out.push(`  부칙${/다만|각\s*호/.test(clause) ? " (조항마다 시행일이 다름)" : ""}: ${clause.replace(/\n/g, "\n  ")}`)
+      else out.push(`  부칙의 시행일 조항은 이 시행본에서 찾지 못함. 조항마다 시행일이 다를 수 있으니 get_law_text(mst="${u.mst}", efYd="${u.effDates[0]}", jo="부칙") 로 확인할 것`)
+    }
     const before = articleLines(current), after = articleLines(next)
     const wantKey = want ? `${want.no}${want.branch ? `의${want.branch}` : ""}` : undefined
     const keys = [...new Set([...before.keys(), ...after.keys()])].filter(k => !wantKey || k === wantKey)
@@ -87,8 +94,15 @@ export async function getUpcomingChanges(apiClient: LawApiClient, input: GetUpco
       changes.push(`\n${b.label}\n${[...removed.map(l => `- ${l}`), ...added.map(l => `+ ${l}`)].join("\n")}`)
     }
     out.push("", `▶ ${fmt(target)} 시행본에서 바뀌는 조 ${changes.length}개${wantKey ? ` (제${wantKey.replace("의", "조의")}${wantKey.includes("의") ? "" : "조"}만)` : ""} (- 오늘 문구, + 그날 문구. 개정 날짜 표시만 바뀐 줄은 뺐다)`)
-    out.push(...(changes.length ? changes.slice(0, 40) : ["바뀌는 조가 없습니다 (다른 조의 시행일만 그날일 수 있다)."]))
+    out.push(...(changes.length ? changes.slice(0, 40) : ["바뀌는 조가 없습니다."]))
     if (changes.length > 40) out.push(`\n… 외 ${changes.length - 40}개 조. jo 로 골라 보세요.`)
+    if (!wantKey) {
+      const annex = annexChanges(current, next)
+      out.push("", `▶ 바뀌는 별표·서식 ${annex.changes.length}개`, ...annex.changes.slice(0, 20).map(c => `\n${c}`))
+      if (annex.changes.length > 20) out.push(`\n… 외 ${annex.changes.length - 20}개`)
+      if (annex.unreadable.length) out.push(`글이 없어 견주지 못한 별표·서식 ${annex.unreadable.length}개: ${annex.unreadable.slice(0, 10).join(", ")}${annex.unreadable.length > 10 ? " 등" : ""}`)
+      if (!changes.length && !annex.changes.length) out.push("조문과 별표의 글은 그대로입니다. 위 부칙에서 그날 시행되는 조항을 확인할 것.")
+    }
     if (dates.length > 1) out.push("", `다른 시행예정일: ${dates.filter(d => d !== target).map(fmt).join(", ")} (efYd 로 고른다)`)
     return { content: [{ type: "text", text: truncateResponse(out.join("\n")) }] }
   } catch (error) {

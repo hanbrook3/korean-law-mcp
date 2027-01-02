@@ -32,6 +32,11 @@
 - `review_building_code`: 조례 조문의 "영 제3조의5 및 별표 1"과 "대가기준의 별표 5"를 조례 자신의 별표로 읽어 "별표 목록에 없다"고 적던 것을 고쳤다
 - 정기 갱신이 검색어 대신 법제처 목록 전체와 견줘 빠진 해석례·회신을 찾는다
 
+- MST 만 준 조문 조회(`get_law_text`·`get_article_detail`·`get_batch_articles`·별표 파일 링크)가 먼저 공포된 시행 전 개정까지 합친 글을 현행처럼 내던 것을 고쳤다(건축법 시행령 MST 293829 제61조). 그 공포본의 시행일로 한 번 더 받아 그날의 글을 쓰고, 받지 못하면 시행 전 문구가 섞였을 수 있다고 알린다. 인용 검증·벌칙 조문·신구조문대비표는 현행 법령ID 로 받는다
+- `get_upcoming_changes`: 별표·서식도 견준다. 별표만 바뀌는 개정이 "바뀌는 조 0개"로 끝나던 것을 고쳤다(도시교통정비 촉진법 시행령 제36683호). 공포본마다 부칙의 시행일 조항을 단서까지 원문으로 싣는다
+- `search_law` 의 시행예정 안내에 개정 전체가 그날 시행되는 것은 아닐 수 있다고 적는다
+- `get_annexes`: 행정규칙 이름에 섞여 나오던 화면 표시용 태그를 뗀다
+
 ## [4.15.74] - 2026-12-24
 
 - Send explicit DRF response types, including XML for generic calls that previously relied on defaults. Reject overrides of common parameters. Set a matching Accept header unless supplied and stamp the HTTP Date after pacing on every send.

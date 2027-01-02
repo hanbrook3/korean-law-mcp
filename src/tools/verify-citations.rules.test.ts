@@ -71,9 +71,9 @@ function fakeClient(fail?: "ordinance") {
     searchLaw: async (query: string) => {
       calls.push(`법령 ${query}`)
       const hits = SCATTERED[query] ?? Object.keys(LAWS).filter((n) => has(n, query))
-      return `<LawSearch><totalCnt>${hits.length}</totalCnt>${hits.map((n) => `<law id="1"><법령일련번호>${Object.keys(LAWS).indexOf(n) + 1}</법령일련번호><법령명한글><![CDATA[${n}]]></법령명한글><법령ID>9</법령ID></law>`).join("")}</LawSearch>`
+      return `<LawSearch><totalCnt>${hits.length}</totalCnt>${hits.map((n) => `<law id="1"><법령일련번호>${Object.keys(LAWS).indexOf(n) + 1}</법령일련번호><법령명한글><![CDATA[${n}]]></법령명한글><법령ID>${Object.keys(LAWS).indexOf(n) + 1}</법령ID></law>`).join("")}</LawSearch>`
     },
-    getLawText: async ({ mst, jo }: { mst: string; jo?: string }) => {
+    getLawText: async ({ lawId, mst = lawId!, jo }: { mst?: string; lawId?: string; jo?: string }) => {
       const units = Object.values(LAWS)[Number(mst) - 1].filter((n) => !jo || n.padStart(4, "0") === jo.slice(0, 4)).map((n) => ({ 조문여부: "조문", 조문번호: n, 조문제목: "제목" }))
       return JSON.stringify({ 법령: { 기본정보: {}, 조문: { 조문단위: units } } })
     },

@@ -19,6 +19,7 @@ import { flattenAddendum, normalizeDate } from "./applicable-law.js"
 
 import { MAX_RESPONSE_SIZE, truncateResponse } from "../lib/schemas.js"
 import { findLaws, resolvedLawMatches } from "../lib/law-search.js"
+import { versionNote } from "../lib/mst-version.js"
 
 export const GetLawTextSchema = z.object({
   mst: z.string().optional().describe("법령일련번호 (MST)"),
@@ -193,8 +194,8 @@ async function renderLawText(apiClient: LawApiClient, input: GetLawTextInput, re
       resultText += `⚠️ 시행예정 버전 (시행 ${input.efYd}, 조회기준일 ${today} 현재 미시행). 그 사이 다른 개정이 더 공포될 수 있음.\n`
     } else if (input.efYd) {
       resultText += `⚠️ 특정 시행일자(efYd=${input.efYd}) 버전 조회 — 현행 법령이 아닐 수 있음. 현행 기준 답변에는 법령ID로 efYd 없이 재조회할 것.\n`
-    } else if (effDate && String(effDate) > today) {
-      resultText += `⚠️ 시행 예정 버전 (조회기준일 ${today} 현재 미시행). 현재 효력 있는 조문과 다를 수 있음.\n`
+    } else if (versionNote(lawData, today)) {
+      resultText += versionNote(lawData, today)
     } else if (effDate) {
       resultText += `ℹ️ 조회기준일 ${today} — 위 시행일 버전 본문. 연혁 MST로 조회한 경우 과거 버전일 수 있으니, 개정 여부가 의심되면 search_law로 [현행] 법령ID를 재확인할 것.\n`
     }
@@ -458,7 +459,7 @@ async function lawIdOfMst(apiClient: LawApiClient, mst: string, apiKey?: string)
   const key = `mstlawid:${mst}`
   const hit = lawCache.get<string>(key)
   if (hit) return hit
-  const head = JSON.parse(await apiClient.getLawText({ mst, jo: "000100", apiKey }))
+  const head = JSON.parse(await apiClient.getLawText({ mst, jo: "000100", headOnly: true, apiKey }))
   const id = head?.법령?.기본정보?.법령ID
   if (id) lawCache.set(key, String(id), 24 * 60 * 60 * 1000)
   return id ? String(id) : undefined

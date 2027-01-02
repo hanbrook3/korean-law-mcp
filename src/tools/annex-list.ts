@@ -50,7 +50,15 @@ export interface CollectedAnnexes extends AnnexEnvelope {
 
 // 법제처 API는 결과 1건일 때 배열 대신 단일 객체를 반환하므로 정규화
 const toArray = (v: unknown): AnnexItem[] =>
-  v == null ? [] : Array.isArray(v) ? v : [v]
+  (v == null ? [] : Array.isArray(v) ? v : [v]).map(stripMarkup)
+
+/** 이름에 섞여 오는 화면 표시용 태그(`<strong class="tbl_tx_type">`)를 뗀다. 한글 꺾쇠(<개정 …>)는 본디 글이라 둔다 */
+const NAME_FIELDS = ["별표명", "관련법령명", "관련자치법규명", "관련행정규칙명"] as const
+function stripMarkup(item: AnnexItem): AnnexItem {
+  const out = { ...item }
+  for (const f of NAME_FIELDS) if (typeof out[f] === "string") out[f] = out[f].replace(/<\/?[A-Za-z][^>]*>/g, "")
+  return out
+}
 
 const count = (v: unknown): number => {
   const n = Number.parseInt(String(v ?? ""), 10)

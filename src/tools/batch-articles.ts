@@ -8,6 +8,7 @@ import type { LawApiClient } from "../lib/api-client.js"
 import { buildJO } from "../lib/law-parser.js"
 import { SimpleCache } from "../lib/cache.js"
 import { formatArticleUnit } from "../lib/article-parser.js"
+import { versionNote } from "../lib/mst-version.js"
 import { truncateResponse } from "../lib/schemas.js"
 import type { ToolResponse } from "../lib/types.js"
 import { formatToolError } from "../lib/errors.js"
@@ -157,7 +158,7 @@ async function fetchArticlesForLaw(
     return { error: `${lawName}: 조문 내용을 찾을 수 없습니다.` }
   }
 
-  let resultText = `${lawName}\n`
+  let resultText = `${lawName}\n${efYd ? "" : versionNote(lawData)}`
   let foundCount = 0
 
   for (const unit of articleUnits) {
